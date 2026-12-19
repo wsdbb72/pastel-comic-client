@@ -2,6 +2,9 @@ const { app, BrowserWindow, Menu, shell, ipcMain } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 
+// 固定 userData 目录，应用改名/升级后服务器地址等配置不丢失
+app.setPath("userData", path.join(app.getPath("appData"), "smanga-macos"));
+
 /**
  * Smanga macOS 瘦客户端
  * - 首次启动弹出服务器地址设置页，地址保存在 userData/config.json
