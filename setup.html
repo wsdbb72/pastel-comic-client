@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>连接 Smanga 服务器</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+      background: #f5f6f8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      color: #303133;
+    }
+    .card {
+      width: 420px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 32px 28px;
+      box-shadow: 0 6px 24px rgba(0,0,0,.08);
+    }
+    h1 { font-size: 20px; margin-bottom: 6px; }
+    .sub { font-size: 13px; color: #909399; margin-bottom: 22px; line-height: 1.6; }
+    label { display: block; font-size: 13px; margin-bottom: 8px; color: #606266; }
+    input {
+      width: 100%;
+      height: 40px;
+      border: 1px solid #dcdfe6;
+      border-radius: 8px;
+      padding: 0 12px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color .15s;
+    }
+    input:focus { border-color: #409eff; }
+    .hint { font-size: 12px; color: #c0c4cc; margin-top: 6px; }
+    button {
+      width: 100%;
+      height: 42px;
+      margin-top: 18px;
+      border: none;
+      border-radius: 8px;
+      background: #409eff;
+      color: #fff;
+      font-size: 15px;
+      cursor: pointer;
+      transition: background .15s;
+    }
+    button:hover { background: #337ecc; }
+    button:disabled { background: #a0cfff; cursor: not-allowed; }
+    .status {
+      margin-top: 14px;
+      font-size: 13px;
+      min-height: 20px;
+      line-height: 1.5;
+      word-break: break-all;
+    }
+    .status.err { color: #f56c6c; }
+    .status.ok { color: #67c23a; }
+    .status.warn { color: #e6a23c; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>连接 Smanga 服务器</h1>
+    <p class="sub">输入你的自托管 Smanga 服务地址（julao-smanga Docker 部署即可），例如 <code>http://192.168.1.10:9797</code></p>
+    <label for="serverUrl">服务器地址</label>
+    <input id="serverUrl" type="text" placeholder="http://192.168.1.10:9797" spellcheck="false" autofocus />
+    <p class="hint">首次连接会进行可达性检测；检测失败也可以强制保存。</p>
+    <button id="connectBtn">检测并连接</button>
+    <div id="status" class="status"></div>
+  </div>
+  <script>
+    const input = document.getElementById("serverUrl");
+    const btn = document.getElementById("connectBtn");
+    const status = document.getElementById("status");
+
+    function setStatus(text, cls) {
+      status.textContent = text;
+      status.className = "status " + (cls || "");
+    }
+
+    async function forceSave() {
+      const result = await window.smangaClient.saveServerUrl(input.value);
+      if (!result.ok) {
+        setStatus(result.error || "保存失败", "err");
+        btn.disabled = false;
+      }
+    }
+
+    btn.addEventListener("click", async () => {
+      if (btn.dataset.force === "1") {
+        await forceSave();
+        return;
+      }
+      const raw = input.value.trim();
+      if (!raw) {
+        setStatus("请输入服务器地址", "err");
+        return;
+      }
+      btn.disabled = true;
+      setStatus("正在检测 " + raw + " …", "warn");
+      const result = await window.smangaClient.checkServer(raw);
+      if (result.ok) {
+        setStatus("服务器可达（HTTP " + result.status + "），正在打开…", "ok");
+        await window.smangaClient.saveServerUrl(result.url || raw);
+      } else {
+        // 网络层不可达：提示但允许强制保存
+        setStatus("检测失败：" + result.error + "（点「仍然保存」可强制保存）", "err");
+        btn.disabled = false;
+        btn.textContent = "仍然保存";
+        btn.dataset.force = "1";
+      }
+    });
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") btn.click();
+    });
+  </script>
+</body>
+</html>
