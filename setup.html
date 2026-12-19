@@ -105,7 +105,10 @@
       setStatus("正在检测 " + raw + " …", "warn");
       const result = await window.smangaClient.checkServer(raw);
       if (result.ok) {
-        setStatus("服务器可达（HTTP " + result.status + "），正在打开…", "ok");
+        const msg = result.upgraded
+          ? "http 不通，已自动切换为 https（HTTP " + result.status + "），正在打开…"
+          : "服务器可达（HTTP " + result.status + "），正在打开…";
+        setStatus(msg, "ok");
         await window.smangaClient.saveServerUrl(result.url || raw);
       } else {
         // 网络层不可达：提示但允许强制保存

@@ -185,7 +185,13 @@ ipcMain.handle("get-config", () => loadConfig());
 ipcMain.handle("check-server", async (_e, raw) => {
   const url = normalizeUrl(raw);
   if (!url) return { ok: false, error: "地址无效，请输入 http(s)://host[:port]" };
-  const result = await checkServer(url);
+  let result = await checkServer(url);
+  // http 不通时自动尝试 https（常见：服务端只配了 443，80 端口无跳转）
+  if (!result.ok && url.startsWith("http://")) {
+    const httpsUrl = url.replace(/^http:\/\//, "https://");
+    const retry = await checkServer(httpsUrl);
+    if (retry.ok) return { ...retry, url: httpsUrl, upgraded: true };
+  }
   return { ...result, url };
 });
 
