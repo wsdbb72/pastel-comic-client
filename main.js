@@ -70,7 +70,7 @@ function createMainWindow(serverUrl) {
     height: 820,
     minWidth: 960,
     minHeight: 600,
-    title: "Smanga",
+    title: "宇宙漫画",
     backgroundColor: "#1f1f1f",
     autoHideMenuBar: true,
     webPreferences: {
@@ -81,6 +81,12 @@ function createMainWindow(serverUrl) {
     },
   });
   mainWindow.loadURL(serverUrl);
+
+  // 锁定窗口标题为「宇宙漫画」，不被网页 document.title 覆盖
+  mainWindow.on("page-title-updated", (event) => {
+    event.preventDefault();
+    mainWindow.setTitle("宇宙漫画");
+  });
 
   // 外部链接（帮助页、文档站等 target=_blank）交给系统浏览器
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -99,7 +105,7 @@ function createSetupWindow() {
     width: 560,
     height: 420,
     resizable: false,
-    title: "连接 Smanga 服务器",
+    title: "连接服务器 · 宇宙漫画",
     backgroundColor: "#f5f6f8",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
