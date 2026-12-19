@@ -1,7 +1,7 @@
 {
   "name": "smanga-macos",
   "productName": "Smanga",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Smanga macOS 桌面客户端（瘦客户端，连接自托管 julao-smanga / smanga Docker 服务）",
   "main": "main.js",
   "author": "wsdbb72",
