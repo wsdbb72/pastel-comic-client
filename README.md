@@ -39,7 +39,7 @@ macOS 安装：双击 DMG 挂载，把「宇宙漫画.app」拖入「应用程�
 
 ## 从源码构建
 
-要求 Node.js ≥ 18（建议 22）。macOS 上可交叉打包 Windows 版（zip）。
+要求 Node.js ≥ 18（建议 22）。macOS 上可交叉打包 Windows 版（zip）；Linux 云机可构建 NSIS 安装器，详见 [BUILD-WINDOWS.md](BUILD-WINDOWS.md)。
 
 ```
 npm ci   # 或 npm install
