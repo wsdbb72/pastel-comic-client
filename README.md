@@ -7,7 +7,7 @@
 ## 功能概览
 
 - **macOS 桌面端**：Electron 33 壳，支持 Apple Silicon（arm64）与 Intel（x64），原生 `hiddenInset` + `vibrancy: under-window` 毛玻璃质感，输出 DMG 与 ZIP。
-- **Windows 11 桌面端**：原生 Mica 背景（Windows 10 自动回退纯色 Pastel 背景），提供绿色便携 ZIP 与 NSIS 安装向导 `Setup.exe`（x64 / arm64），构建方法详见 [BUILD-WINDOWS.md](BUILD-WINDOWS.md)。
+- **Windows 11 桌面端**：原生 Mica 背景（Windows 10 自动回退纯色 Pastel 背景），提供绿色便携 ZIP 与 NSIS 安装向导 `.exe`（x64 / arm64），构建方法详见 [BUILD-WINDOWS.md](BUILD-WINDOWS.md)。
 - **Android 原生端**：`android/` 为标准 Kotlin + Gradle KTS + AndroidX + Material 3 工程（minSdk 24 / targetSdk 35），包含 SplashScreen 启动页、Edge-to-Edge 沉浸式 WebView、Liquid Glass 极光玻璃配置页与完整 Native Bridge。
 - **GitHub Actions 三端自动构建与 Release**：推送 `v*` tag 或手动触发 `.github/workflows/build-clients.yml`，自动构建 macOS（arm64/x64）、Windows（x64/arm64）与 Android（debug / release signed）全部产物并发布到 GitHub Release。
 
@@ -17,16 +17,16 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| macOS (Apple Silicon) | `宇宙漫画-darwin-arm64-*.dmg` / `.zip` | M1 / M2 / M3 / M4 |
-| macOS (Intel) | `宇宙漫画-darwin-x64-*.dmg` / `.zip` | Intel 机型 |
-| Windows x64 / arm64 安装器 | `宇宙漫画-Setup-<版本>-x64.exe` / `-arm64.exe` | NSIS 安装向导，可选安装目录 |
-| Windows x64 / arm64 绿色包 | `宇宙漫画-win32-x64-*.zip` / `宇宙漫画-win32-arm64-*.zip` | 解压后直接运行压缩包内主程序，免安装 |
-| Android | `PastelComic-android-v<版本>-debug.apk` / `-signed.apk` | 原生客户端；release 使用正式发布 keystore 签名，可直接安装 |
+| macOS (Apple Silicon) | `PastelComic-macos-v<版本>-arm64.dmg` / `.zip` | M1 / M2 / M3 / M4 |
+| macOS (Intel) | `PastelComic-macos-v<版本>-x64.dmg` / `.zip` | Intel 机型 |
+| Windows x64 / arm64 安装器 | `PastelComic-windows-v<版本>-x64.exe` / `-arm64.exe` | NSIS 安装向导，可选安装目录 |
+| Windows x64 / arm64 绿色包 | `PastelComic-windows-v<版本>-x64.zip` / `-arm64.zip` | 解压后直接运行压缩包内主程序，免安装 |
+| Android | `PastelComic-android-v<版本>-debug.apk` / `PastelComic-android-v<版本>-signed.apk` | 原生客户端；release 使用正式发布 keystore 签名，可直接安装 |
 
 ### 安装说明
 
 - **macOS**：双击 DMG 挂载，把「宇宙漫画.app」拖入「应用程序」。未做公证，首次打开如提示「无法验证开发者」：右键 App → 打开；或执行 `xattr -cr "/Applications/宇宙漫画.app"`。
-- **Windows**：双击 `Setup.exe` 按向导安装（SmartScreen 提示「更多信息 → 仍要运行」属正常）；绿色包解压到任意目录运行主程序。Windows 11 自动启用 Mica，Windows 10 回退 Pastel 纯色背景。
+- **Windows**：双击 `PastelComic-windows-v<版本>-<arch>.exe` 按向导安装（SmartScreen 提示「更多信息 → 仍要运行」属正常）；绿色包解压到任意目录运行主程序。Windows 11 自动启用 Mica，Windows 10 回退 Pastel 纯色背景。
 - **Android**：允许「安装未知来源应用」后安装 APK。首次启动进入极光玻璃配置页，输入服务器地址（如 `http://192.168.1.10:9797`），点击「进入宇宙漫画」一键探测 `/api/deploy/status` 后直达阅读页；也可点右上角 ⋯ →「切换服务器…」或长按 ⋯ 按钮重新配置。
 
 ## 使用
@@ -87,8 +87,8 @@ cd android
 
 `.github/workflows/build-clients.yml` 支持 `workflow_dispatch` 手动触发及 `v*` tag 推送触发：
 
-- `build-macos`（macos-latest，arm64/x64 矩阵）：Forge 打包 zip + `hdiutil` 生成 DMG；
-- `build-windows`（windows-latest，x64/arm64 矩阵）：Forge 绿色 zip + electron-builder NSIS `Setup.exe`；
+- `build-macos`（macos-latest，arm64/x64 矩阵）：Forge 打包 zip + `hdiutil` 生成 DMG，统一输出 `PastelComic-macos-v<版本>-<arch>.dmg/.zip`；
+- `build-windows`（windows-latest，x64/arm64 矩阵）：Forge 绿色 zip + electron-builder NSIS 安装器，统一输出 `PastelComic-windows-v<版本>-<arch>.exe/.zip`；
 - `build-android`（ubuntu-latest，JDK 17 + Android SDK 35）：从 Secrets 还原 release keystore，构建 debug 与正式签名 release APK，并用 `apksigner verify --print-certs` 校验签名；
 - `release`（tag 触发）：汇总全部产物自动发布到 GitHub Release。
 

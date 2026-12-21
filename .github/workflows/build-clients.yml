@@ -50,10 +50,15 @@ jobs:
 
       - name: Collect artifacts
         shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          mkdir -p out/release
-          cp out/make/zip/darwin/${{ matrix.arch }}/*.zip out/release/
+          VERSION=$(node -p "require('./package.json').version")
+          ZIP_SRC=$(find "out/make/zip/darwin/${ARCH}" -maxdepth 1 -type f -name '*.zip' | head -n 1)
+          test -n "$ZIP_SRC"
+          cp "$ZIP_SRC" "out/release/PastelComic-macos-v${VERSION}-${ARCH}.zip"
+          test -f "out/release/PastelComic-macos-v${VERSION}-${ARCH}.dmg"
           ls -lh out/release/
 
       - uses: actions/upload-artifact@v4
@@ -94,11 +99,19 @@ jobs:
 
       - name: Collect artifacts
         shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
           mkdir -p release
-          cp out/make/zip/win32/${{ matrix.arch }}/*.zip release/
-          cp dist-builder/*.exe release/
+          ZIP_SRC=$(find "out/make/zip/win32/${ARCH}" -maxdepth 1 -type f -name '*.zip' | head -n 1)
+          EXE_SRC=$(find dist-builder -maxdepth 1 -type f -name '*.exe' | head -n 1)
+          test -n "$ZIP_SRC"
+          test -n "$EXE_SRC"
+          cp "$ZIP_SRC" "release/PastelComic-windows-v${VERSION}-${ARCH}.zip"
+          cp "$EXE_SRC" "release/PastelComic-windows-v${VERSION}-${ARCH}.exe"
+          ls -lh release/
 
       - uses: actions/upload-artifact@v4
         with:
