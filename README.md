@@ -9,7 +9,7 @@
 - **macOS 桌面端**：Electron 33 壳，支持 Apple Silicon（arm64）与 Intel（x64），原生 `hiddenInset` + `vibrancy: under-window` 毛玻璃质感，输出 DMG 与 ZIP。
 - **Windows 11 桌面端**：原生 Mica 背景（Windows 10 自动回退纯色 Pastel 背景），提供绿色便携 ZIP 与 NSIS 安装向导 `Setup.exe`（x64 / arm64），构建方法详见 [BUILD-WINDOWS.md](BUILD-WINDOWS.md)。
 - **Android 原生端**：`android/` 为标准 Kotlin + Gradle KTS + AndroidX + Material 3 工程（minSdk 24 / targetSdk 35），包含 SplashScreen 启动页、Edge-to-Edge 沉浸式 WebView、Liquid Glass 极光玻璃配置页与完整 Native Bridge。
-- **GitHub Actions 三端自动构建与 Release**：推送 `v*` tag 或手动触发 `.github/workflows/build-clients.yml`，自动构建 macOS（arm64/x64）、Windows（x64/arm64）与 Android（debug / release unsigned）全部产物并发布到 GitHub Release。
+- **GitHub Actions 三端自动构建与 Release**：推送 `v*` tag 或手动触发 `.github/workflows/build-clients.yml`，自动构建 macOS（arm64/x64）、Windows（x64/arm64）与 Android（debug / release signed）全部产物并发布到 GitHub Release。
 
 ## 下载
 
@@ -21,7 +21,7 @@
 | macOS (Intel) | `宇宙漫画-darwin-x64-*.dmg` / `.zip` | Intel 机型 |
 | Windows x64 / arm64 安装器 | `宇宙漫画-Setup-<版本>-x64.exe` / `-arm64.exe` | NSIS 安装向导，可选安装目录 |
 | Windows x64 / arm64 绿色包 | `宇宙漫画-win32-x64-*.zip` / `宇宙漫画-win32-arm64-*.zip` | 解压后直接运行压缩包内主程序，免安装 |
-| Android | `宇宙漫画-android-<版本>-debug.apk` / `-release-unsigned.apk` | 原生客户端；release 未签名，可自行用 apksigner 签名 |
+| Android | `PastelComic-android-v<版本>-debug.apk` / `-signed.apk` | 原生客户端；release 使用正式发布 keystore 签名，可直接安装 |
 
 ### 安装说明
 
@@ -78,8 +78,10 @@ npm run build:win:arm64                        # Windows arm64 NSIS 安装器
 ```bash
 cd android
 ./gradlew assembleDebug      # app/build/outputs/apk/debug/app-debug.apk
-./gradlew assembleRelease    # app/build/outputs/apk/release/app-release-unsigned.apk
+./gradlew assembleRelease    # 设置 4 个 ANDROID_KEYSTORE_* 环境变量后输出已签名 app-release.apk，否则为 app-release-unsigned.apk
 ```
+
+正式签名所需环境变量（不要提交到仓库）：`ANDROID_KEYSTORE_PATH`（PKCS12 keystore 文件路径）、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`。CI 从仓库 Secrets 读取同名值（另有 `ANDROID_KEYSTORE_BASE64`）。
 
 ### GitHub Actions 自动构建
 
@@ -87,7 +89,7 @@ cd android
 
 - `build-macos`（macos-latest，arm64/x64 矩阵）：Forge 打包 zip + `hdiutil` 生成 DMG；
 - `build-windows`（windows-latest，x64/arm64 矩阵）：Forge 绿色 zip + electron-builder NSIS `Setup.exe`；
-- `build-android`（ubuntu-latest，JDK 17 + Android SDK 35）：构建 debug 与 release unsigned APK；
+- `build-android`（ubuntu-latest，JDK 17 + Android SDK 35）：从 Secrets 还原 release keystore，构建 debug 与正式签名 release APK，并用 `apksigner verify --print-certs` 校验签名；
 - `release`（tag 触发）：汇总全部产物自动发布到 GitHub Release。
 
 ## 授权说明

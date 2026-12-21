@@ -3,6 +3,31 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// 正式发布签名：仅从环境变量读取，不硬编码密码或 keystore 路径
+val releaseSigningKeys = listOf(
+    "ANDROID_KEYSTORE_PATH",
+    "ANDROID_KEYSTORE_PASSWORD",
+    "ANDROID_KEY_ALIAS",
+    "ANDROID_KEY_PASSWORD"
+)
+val releaseSigningEnv = releaseSigningKeys.associateWith { key ->
+    System.getenv(key)?.takeIf { it.isNotBlank() }
+}
+val releaseKeystoreFile = releaseSigningEnv["ANDROID_KEYSTORE_PATH"]?.let { file(it) }
+val hasReleaseSigning = releaseKeystoreFile != null && releaseKeystoreFile.isFile &&
+    releaseSigningEnv.values.all { it != null }
+
+if (releaseSigningEnv.values.any { it != null } && !hasReleaseSigning) {
+    throw GradleException(
+        "Release signing configuration is incomplete: set all of " +
+            releaseSigningKeys.joinToString() +
+            " and ensure ANDROID_KEYSTORE_PATH points to an existing keystore file."
+    )
+}
+if (!hasReleaseSigning) {
+    logger.warn("Release signing env vars are not set; assembleRelease will produce an unsigned APK.")
+}
+
 android {
     namespace = "com.julao.smanga"
     compileSdk = 35
@@ -18,6 +43,18 @@ android {
         }
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = releaseSigningEnv["ANDROID_KEYSTORE_PASSWORD"]
+                keyAlias = releaseSigningEnv["ANDROID_KEY_ALIAS"]
+                keyPassword = releaseSigningEnv["ANDROID_KEY_PASSWORD"]
+                storeType = "PKCS12"
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
@@ -26,6 +63,9 @@ android {
             // 发布包保持未混淆，避免 WebView JS 桥接与反射被裁剪；如需开启请复核 proguard-rules.pro
             isMinifyEnabled = false
             isShrinkResources = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
