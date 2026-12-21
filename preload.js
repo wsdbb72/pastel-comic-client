@@ -326,3 +326,75 @@ contextBridge.exposeInMainWorld("smangaClient", {
     start();
   }
 })();
+
+// ---------- macOS 客户端安全区（避开红绿灯，保留顶部拖拽条） ----------
+(function setupMacosSafeArea() {
+  if (platform !== "macos") return;
+  if (typeof document === "undefined") return;
+
+  const applyRoot = () => {
+    const root = document.documentElement;
+    if (!root) return;
+    root.classList.add("is-macos-client");
+    root.style.setProperty("--mac-titlebar-safe-top", "38px");
+  };
+
+  const injectStyle = () => {
+    if (document.getElementById("pastel-macos-safe-style")) return;
+    const style = document.createElement("style");
+    style.id = "pastel-macos-safe-style";
+    style.textContent = `
+html.is-macos-client .pa-sidebar-brand,
+html.is-macos-client .ta-sidebar-brand,
+html.is-macos-client .pa-brand,
+html.is-macos-client .ta-brand,
+html.is-macos-client .sidebar-brand,
+html.is-macos-client .app-brand,
+html.is-macos-client .brand-logo {
+  padding-top: 34px !important;
+}
+html.is-macos-client #pastel-macos-dragbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--mac-titlebar-safe-top, 38px);
+  z-index: 2147483000;
+  -webkit-app-region: drag;
+  app-region: drag;
+  background: transparent;
+  pointer-events: none;
+}
+html.is-macos-client button,
+html.is-macos-client a,
+html.is-macos-client input,
+html.is-macos-client select,
+html.is-macos-client [role="button"] {
+  -webkit-app-region: no-drag !important;
+  app-region: no-drag !important;
+}
+`;
+    (document.head || document.documentElement).appendChild(style);
+  };
+
+  const ensureDragbar = () => {
+    if (document.getElementById("pastel-macos-dragbar")) return;
+    const bar = document.createElement("div");
+    bar.id = "pastel-macos-dragbar";
+    bar.setAttribute("aria-hidden", "true");
+    (document.body || document.documentElement).appendChild(bar);
+  };
+
+  const applyAll = () => {
+    applyRoot();
+    injectStyle();
+    ensureDragbar();
+  };
+
+  if (document.readyState === "loading") {
+    applyRoot();
+    document.addEventListener("DOMContentLoaded", applyAll, { once: true });
+  } else {
+    applyAll();
+  }
+})();

@@ -33,22 +33,28 @@ jobs:
 
       - name: Create DMG
         shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
           VERSION=$(node -p "require('./package.json').version")
-          APP="out/宇宙漫画-darwin-${{ matrix.arch }}/宇宙漫画.app"
+          APP="out/宇宙漫画-darwin-${ARCH}/宇宙漫画.app"
           test -d "$APP"
           mkdir -p out/release
-          hdiutil create -volname "宇宙漫画" -srcfolder "$APP" -ov -format UDZO \
-            "out/宇宙漫画-darwin-${{ matrix.arch }}-${VERSION}.dmg"
+          STAGE=$(mktemp -d "${RUNNER_TEMP:-/tmp}/pastel-comic-dmg.XXXXXX")
+          trap 'rm -rf "$STAGE"' EXIT
+          ditto "$APP" "$STAGE/宇宙漫画.app"
+          ln -s /Applications "$STAGE/Applications"
+          DMG_PATH="out/release/PastelComic-macos-v${VERSION}-${ARCH}.dmg"
+          hdiutil create -volname "Pastel Comic" -srcfolder "$STAGE" -ov -format UDZO "$DMG_PATH"
 
       - name: Collect artifacts
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p out/release
-          cp out/*.dmg out/release/
           cp out/make/zip/darwin/${{ matrix.arch }}/*.zip out/release/
+          ls -lh out/release/
 
       - uses: actions/upload-artifact@v4
         with:

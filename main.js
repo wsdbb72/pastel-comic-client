@@ -132,6 +132,7 @@ function chromeOptions() {
   };
   if (isMac) {
     opts.titleBarStyle = "hiddenInset";
+    opts.trafficLightPosition = { x: 14, y: 14 };
     opts.vibrancy = "under-window";
     opts.visualEffectState = "active";
     // 透明内容层让 vibrancy 材质透出，页面本身可绘制 Liquid Glass
@@ -344,6 +345,23 @@ function createMainWindow(serverUrl) {
   };
   mainWindow.once("ready-to-show", showMain);
   mainWindow.webContents.once("did-finish-load", showMain);
+  // 远端页面整页导航后补注 macOS 安全区标记，避免 preload 场景差异导致丢失
+  mainWindow.webContents.on("did-finish-load", () => {
+    if (!isMac || !mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents
+      .executeJavaScript(
+        `(() => {
+          try {
+            const root = document.documentElement;
+            if (!root) return;
+            root.classList.add("is-macos-client");
+            root.style.setProperty("--mac-titlebar-safe-top", "38px");
+          } catch {}
+        })()`,
+        true,
+      )
+      .catch(() => {});
+  });
 
   // 锁定窗口标题为「宇宙漫画」，不被网页 document.title 覆盖
   mainWindow.on("page-title-updated", (event) => {
