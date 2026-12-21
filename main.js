@@ -505,8 +505,8 @@ function buildMenu() {
           click: () => openExternalSafe("https://github.com/lkw199711/smanga"),
         },
         {
-          label: "julao-smanga (Docker fork)",
-          click: () => openExternalSafe("https://github.com/wsdbb72/julao-smanga"),
+          label: "Pastel Comic 服务端 (Docker)",
+          click: () => openExternalSafe("https://github.com/wsdbb72/pastel-comic"),
         },
       ],
     },

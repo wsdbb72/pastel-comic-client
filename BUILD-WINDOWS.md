@@ -26,8 +26,8 @@ ssh -p 2222 <token>@<真实IP>
 ## 1. 拉取代码并安装依赖
 
 ```
-git clone --depth 1 https://github.com/wsdbb72/smanga-macos /tmp/smanga-build
-cd /tmp/smanga-build
+git clone --depth 1 https://github.com/wsdbb72/pastel-comic-client /tmp/pastel-comic-build
+cd /tmp/pastel-comic-build
 npm install --no-audit --no-fund
 ```
 
@@ -89,8 +89,8 @@ df -h /   # 确认 ≥ 4G 可用再跑 electron-builder
 在本机执行（中文文件名可直接用）：
 
 ```
-scp -P 2222 <token>@<真实IP>:/tmp/smanga-build/dist-builder/宇宙漫画-Setup-*.exe ./
-scp -P 2222 <token>@<真实IP>:/tmp/smanga-build/out/make/zip/win32/x64/宇宙漫画-win32-x64-*.zip ./
+scp -P 2222 <token>@<真实IP>:/tmp/pastel-comic-build/dist-builder/宇宙漫画-Setup-*.exe ./
+scp -P 2222 <token>@<真实IP>:/tmp/pastel-comic-build/out/make/zip/win32/x64/宇宙漫画-win32-x64-*.zip ./
 ```
 
 ## 6. 发布到 GitHub Release
@@ -102,7 +102,7 @@ gh release upload v<版本> 宇宙漫画-Setup-*.exe 宇宙漫画-win32-x64-*.zi
 ## 7. 收尾清理（instabox 是共享/临时盘）
 
 ```
-rm -rf /tmp/smanga-build ~/.wine
+rm -rf /tmp/pastel-comic-build ~/.wine
 ```
 
 ## 附：常见问题
