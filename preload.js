@@ -282,10 +282,10 @@ contextBridge.exposeInMainWorld("smangaClient", {
   const readDark = () => {
     const root = document.documentElement;
     if (!root) return false;
-    if (root.classList.contains("smanga-dark-ui")) return true;
+    if (root.classList.contains("pastel-dark-ui") || root.classList.contains("smanga-dark-ui")) return true;
     const attr = (root.getAttribute("data-theme") || root.getAttribute("data-color-theme") || "").toLowerCase();
     if (attr === "dark") return true;
-    if (document.body && document.body.classList.contains("smanga-dark-ui")) return true;
+    if (document.body && (document.body.classList.contains("pastel-dark-ui") || document.body.classList.contains("smanga-dark-ui"))) return true;
     return false;
   };
 
@@ -344,6 +344,16 @@ contextBridge.exposeInMainWorld("smangaClient", {
     const style = document.createElement("style");
     style.id = "pastel-macos-safe-style";
     style.textContent = `
+html.is-macos-client .sa-sidebar,
+html.is-macos-client .pa-sidebar {
+  box-sizing: border-box !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+}
+html.is-macos-client .sa-logo-wrap,
 html.is-macos-client .pa-sidebar-brand,
 html.is-macos-client .ta-sidebar-brand,
 html.is-macos-client .pa-brand,
@@ -351,7 +361,22 @@ html.is-macos-client .ta-brand,
 html.is-macos-client .sidebar-brand,
 html.is-macos-client .app-brand,
 html.is-macos-client .brand-logo {
-  padding-top: 34px !important;
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+  padding-top: var(--mac-titlebar-safe-top, 38px) !important;
+  box-sizing: border-box !important;
+}
+html.is-macos-client .sa-sidebar-scroll {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+html.is-macos-client .sa-user {
+  flex: 0 0 auto !important;
+  flex-shrink: 0 !important;
+  padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+  box-sizing: border-box !important;
 }
 html.is-macos-client #pastel-macos-dragbar {
   position: fixed;

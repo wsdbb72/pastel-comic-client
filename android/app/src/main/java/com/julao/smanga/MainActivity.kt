@@ -434,7 +434,7 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
                 if (code >= 500) {
                     hasError = true
                     binding.webView.stopLoading()
-                    showError("服务器返回错误（HTTP $code），请稍后重试或确认 Smanga 服务已正常启动。")
+                    showError("服务器返回错误（HTTP $code），请稍后重试或确认宇宙漫画服务已正常启动。")
                     binding.swipeRefresh.isRefreshing = false
                     binding.pageProgress.visibility = View.GONE
                     splashDone = true
@@ -671,7 +671,7 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
             WebViewClient.ERROR_HOST_LOOKUP ->
                 "无法解析服务器地址，请检查地址是否正确，或切换网络后重试。"
             WebViewClient.ERROR_CONNECT, WebViewClient.ERROR_TIMEOUT ->
-                "无法连接到服务器。请确认手机与服务器处于同一网络，且 Smanga 服务已启动。"
+                "无法连接到服务器。请确认手机与服务器处于同一网络，且宇宙漫画服务已启动。"
             WebViewClient.ERROR_FAILED_SSL_HANDSHAKE ->
                 "HTTPS 安全连接失败，请检查服务器证书或改用 http 地址。"
             WebViewClient.ERROR_PROXY_AUTHENTICATION ->
@@ -721,12 +721,12 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
         } catch (_: Exception) {
             ""
         }
-        val baseName = filename.ifBlank { parsedName.ifBlank { "smanga_download" } }
+        val baseName = filename.ifBlank { parsedName.ifBlank { "pastel_comic_download" } }
         val safeName = baseName
             .replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1f]"), "_")
             .trim()
             .take(120)
-            .ifBlank { "smanga_download" }
+            .ifBlank { "pastel_comic_download" }
         val request = DownloadManager.Request(Uri.parse(url)).apply {
             setTitle(safeName)
             setDescription("宇宙漫画 正在下载")

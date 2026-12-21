@@ -22,7 +22,7 @@ app.commandLine.appendSwitch("enable-gpu-rasterization");
 /**
  * 宇宙漫画 桌面瘦客户端（macOS / Windows / Linux）
  * - 首次启动弹出服务器地址设置页，地址保存在 userData/config.json
- * - 主窗口直接加载自托管 Smanga 服务端（Docker 部署即可）
+ * - 主窗口直接加载自托管宇宙漫画服务端（Docker 部署即可）
  * - 原生毛玻璃 / Mica 质感，与应用内 Liquid Glass 主题动态同步
  */
 
@@ -501,8 +501,8 @@ function buildMenu() {
       label: "帮助",
       submenu: [
         {
-          label: "Smanga 项目主页",
-          click: () => openExternalSafe("https://github.com/lkw199711/smanga"),
+          label: "宇宙漫画项目主页",
+          click: () => openExternalSafe("https://github.com/wsdbb72/pastel-comic"),
         },
         {
           label: "Pastel Comic 服务端 (Docker)",
