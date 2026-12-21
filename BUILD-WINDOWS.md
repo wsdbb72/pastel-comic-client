@@ -60,13 +60,13 @@ wine cmd /c "echo ok"   # 验证：输出 ok 即就绪
 
 ### 3.2 打包
 
-配置已在仓库 `electron-builder.yml`，直接：
+配置已在仓库 `electron-builder.yml`（`directories.output: dist-builder`，支持 x64 / arm64 NSIS），直接：
 
 ```
 npm i -D electron-builder          # 首次
 npx electron-builder --win nsis --x64
 ls -lh dist-builder/*.exe
-# → 宇宙漫画-Setup-<版本>.exe
+# → 宇宙漫画-Setup-<版本>-x64.exe
 ```
 
 说明：

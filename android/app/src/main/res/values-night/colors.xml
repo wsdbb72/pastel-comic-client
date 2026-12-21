@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_bg">#171827</color>
+    <color name="text_primary">#F2F0FF</color>
+    <color name="text_muted">#AAA6C9</color>
+    <color name="text_hint">#8A86A6</color>
+    <color name="glass_card">#A61C1D32</color>
+    <color name="glass_stroke">#2EFFFFFF</color>
+    <color name="glass_input">#14FFFFFF</color>
+    <color name="error_scrim">#B8171827</color>
+    <color name="error_badge_bg">#33FF8FA8</color>
+</resources>

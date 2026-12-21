@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">宇宙漫画</string>
+    <string name="setup_brand_title">宇宙漫画</string>
+    <string name="setup_brand_tagline">UNIVERSE COMICS · LIQUID GLASS</string>
+    <string name="setup_subtitle">连接你的自托管 Smanga 服务端，开始沉浸式漫画阅读。</string>
+    <string name="setup_url_hint">服务器地址</string>
+    <string name="setup_url_helper">例如 http://192.168.1.10:9797（支持 http / https 自托管地址）</string>
+    <string name="setup_connect">进入宇宙漫画</string>
+    <string name="setup_force_connect">仍然保存并进入</string>
+    <string name="setup_probe">仅检测连通性</string>
+    <string name="setup_back">返回阅读</string>
+    <string name="setup_idle_status">输入服务器地址后点击「进入宇宙漫画」</string>
+    <string name="setup_invalid_url">地址无效，请输入 http(s)://host[:port]</string>
+    <string name="setup_probing">正在检测服务器连通性…</string>
+    <string name="setup_probe_ok">服务器可达（HTTP %1$d）</string>
+    <string name="setup_probe_ok_just">服务器可达（HTTP %1$d）</string>
+    <string name="main_error_title">暂时无法连接服务器</string>
+    <string name="main_retry">重试</string>
+    <string name="main_change_server">修改服务器地址</string>
+    <string name="main_more">更多</string>
+</resources>

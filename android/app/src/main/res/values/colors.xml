@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_bg">#F6F5FC</color>
+    <color name="text_primary">#2B2A3F</color>
+    <color name="text_muted">#6F6C8A</color>
+    <color name="text_hint">#8A86A6</color>
+    <color name="accent_pink">#FFB7D5</color>
+    <color name="accent_purple">#B9A7FF</color>
+    <color name="accent_blue">#8FDCFF</color>
+    <color name="button_text">#3D2D63</color>
+    <color name="ok">#3AA675</color>
+    <color name="warn">#C4862C</color>
+    <color name="err">#E0607E</color>
+    <color name="glass_card">#A6FFFFFF</color>
+    <color name="glass_stroke">#D9FFFFFF</color>
+    <color name="glass_input">#8CFFFFFF</color>
+    <color name="error_scrim">#B8F6F5FC</color>
+    <color name="error_badge_bg">#26E0607E</color>
+    <color name="ic_launcher_background_start">#1B2440</color>
+    <color name="ic_launcher_background_end">#111223</color>
+</resources>
