@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 品牌星标（与 setup.html 中 Liquid Glass 品牌图标一致的 Pastel 渐变星） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group
+        android:scaleX="1.05"
+        android:scaleY="1.05"
+        android:translateX="16.2"
+        android:translateY="20.9">
+        <path android:pathData="M36,8l6.6,17.2L60,31.4l-16.9,6.3L36,55.2l-7.1,-17.5L12,31.4l17.4,-6.2z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endX="60"
+                    android:endY="56"
+                    android:startX="12"
+                    android:startY="8"
+                    android:type="linear">
+                    <item android:color="#FFFFB7D5" android:offset="0" />
+                    <item android:color="#FFB9A7FF" android:offset="0.5" />
+                    <item android:color="#FF8FDCFF" android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:fillColor="#D9FFFFFF"
+            android:pathData="M36,20.5l3.4,8.8 8.7,3.4 -8.7,3.3L36,44.8l-3.4,-8.8 -8.7,-3.3 8.7,-3.4z" />
+        <path
+            android:fillColor="#FFFFD6E8"
+            android:pathData="M55,15m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+        <path
+            android:fillColor="#FF9BE7FF"
+            android:pathData="M15,52m-2.2,0a2.2,2.2 0,1 1,4.4 0a2.2,2.2 0,1 1,-4.4 0" />
+        <path
+            android:fillColor="#FFCDBFFF"
+            android:pathData="M57,48m-1.8,0a1.8,1.8 0,1 1,3.6 0a1.8,1.8 0,1 1,-3.6 0" />
+    </group>
+</vector>

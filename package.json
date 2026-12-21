@@ -1,0 +1,30 @@
+{
+  "name": "smanga-macos",
+  "productName": "宇宙漫画",
+  "version": "1.2.1",
+  "description": "Pastel Comic Client（宇宙漫画客户端）— 瘦客户端，连接自托管漫画媒体库服务",
+  "main": "main.js",
+  "author": "wsdbb72",
+  "license": "GPL-2.0",
+  "homepage": "https://github.com/wsdbb72/pastel-comic-client#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wsdbb72/pastel-comic-client.git"
+  },
+  "bugs": {
+    "url": "https://github.com/wsdbb72/pastel-comic-client/issues"
+  },
+  "scripts": {
+    "start": "electron-forge start",
+    "package": "electron-forge package",
+    "make": "electron-forge make",
+    "build:win": "electron-builder --win nsis --x64 --publish never",
+    "build:win:arm64": "electron-builder --win nsis --arm64 --publish never",
+    "build:android": "cd android && ./gradlew assembleDebug assembleRelease"
+  },
+  "devDependencies": {
+    "@electron-forge/cli": "^7.8.0",
+    "@electron-forge/maker-zip": "^7.8.0",
+    "electron": "^33.0.0"
+  }
+}

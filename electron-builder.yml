@@ -1,0 +1,20 @@
+# Windows NSIS 安装器配置（在 Windows / Linux / macOS 上均可构建）
+# 用法：npm i -D electron-builder && npm run build:win        # x64 安装器
+#       npx electron-builder --win nsis --arm64               # arm64 安装器
+# 产物输出到 dist-builder/：宇宙漫画-Setup-<版本>-<arch>.exe
+appId: com.electron.smanga
+productName: 宇宙漫画
+icon: assets/icon.ico
+copyright: GPL-2.0
+directories:
+  output: dist-builder
+win:
+  icon: assets/icon.ico
+  target:
+    - target: nsis
+      arch: [x64, arm64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: 宇宙漫画-Setup-${version}-${arch}.${ext}
+  shortcutName: 宇宙漫画

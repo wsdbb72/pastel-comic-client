@@ -1,0 +1,328 @@
+const { contextBridge, ipcRenderer } = require("electron");
+
+/**
+ * 安全桥接层：只暴露白名单方法，绝不暴露 ipcRenderer / require / process / fs 等 Node 原语。
+ * 方法名与前端 src/utils/native-bridge.ts 对齐并做安全降级。
+ */
+
+const platform =
+  process.platform === "darwin"
+    ? "macos"
+    : process.platform === "win32"
+      ? "windows"
+      : process.platform === "linux"
+        ? "linux"
+        : "web";
+
+function parseOSVersion(ua, p) {
+  try {
+    if (p === "macos") {
+      const m = ua.match(/Mac OS X\s(\d+[_.]\d+(?:[_.]\d+)?)/i);
+      return m ? m[1].replace(/_/g, ".") : "";
+    }
+    if (p === "windows") {
+      const m = ua.match(/Windows NT\s(\d+(?:\.\d+)*)/i);
+      return m ? m[1] : "";
+    }
+    if (p === "linux") {
+      const m = ua.match(/Linux\s([\w.-]+)/i);
+      return m ? m[1] : "";
+    }
+  } catch {
+    /* ignore */
+  }
+  return "";
+}
+
+function detectEnv() {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+  return {
+    environment: "desktop-browser",
+    platform,
+    osVersion: parseOSVersion(ua, platform),
+    isWebView: false,
+    isMobile: false,
+    isAndroid: false,
+    isIOS: false,
+    isDesktop: true,
+    hasAndroidBridge: false,
+    hasIOSBridge: false,
+    isElectron: true,
+    userAgent: ua,
+  };
+}
+
+function normalizeHttpUrl(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 4096) return null;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+function normalizeTheme(value) {
+  if (value && typeof value === "object") value = value.theme ?? value.dark ?? value.colorTheme;
+  if (value === true) return "dark";
+  if (value === false) return "light";
+  if (typeof value === "string") {
+    const v = value.toLowerCase();
+    if (v === "dark" || v === "light" || v === "system") return v;
+  }
+  return null;
+}
+
+function setTheme(theme) {
+  const t = normalizeTheme(theme);
+  if (!t) return Promise.resolve({ ok: false, error: "invalid theme" });
+  return ipcRenderer.invoke("smanga:set-theme", t).catch(() => ({ ok: false }));
+}
+
+function setStatusBarStyle(style, color) {
+  const s = style === "dark" ? "dark" : style === "light" ? "light" : null;
+  if (!s) return Promise.resolve({ ok: false, error: "invalid style" });
+  const safeColor = typeof color === "string" ? color.slice(0, 32) : undefined;
+  return ipcRenderer
+    .invoke("smanga:set-status-bar-style", s, safeColor)
+    .catch(() => ({ ok: false, environment: "desktop-browser", style: s }));
+}
+
+function setImmersive(enabled) {
+  return ipcRenderer.invoke("smanga:set-immersive", Boolean(enabled)).catch(() => false);
+}
+
+function setFullscreen(enabled) {
+  return ipcRenderer.invoke("smanga:set-fullscreen", Boolean(enabled)).catch(() => false);
+}
+
+function toggleFullscreen() {
+  return ipcRenderer.invoke("smanga:toggle-fullscreen").catch(() => false);
+}
+
+function onThemeChange(callback) {
+  if (typeof callback !== "function") return () => {};
+  const listener = (_event, payload) => {
+    try {
+      callback(payload);
+    } catch {
+      /* ignore */
+    }
+  };
+  ipcRenderer.on("smanga:theme-changed", listener);
+  return () => ipcRenderer.removeListener("smanga:theme-changed", listener);
+}
+
+function openExternal(url) {
+  const target = normalizeHttpUrl(url);
+  if (!target) return false;
+  ipcRenderer.send("smanga:open-external", target);
+  return true;
+}
+
+function downloadFile(payload) {
+  const options = typeof payload === "string" ? { url: payload } : payload || {};
+  if (typeof options.url === "string" && /^https?:\/\//i.test(options.url.trim())) {
+    const target = normalizeHttpUrl(options.url);
+    if (!target) return false;
+    ipcRenderer.send("smanga:download-url", {
+      url: target,
+      filename: typeof options.filename === "string" ? options.filename.slice(0, 120) : "",
+    });
+    return true;
+  }
+  if (typeof document === "undefined") return false;
+  const href = options.blob
+    ? URL.createObjectURL(options.blob)
+    : typeof options.data === "string"
+      ? options.data
+      : typeof options.url === "string"
+        ? options.url
+        : "";
+  if (!href) return false;
+  const link = document.createElement("a");
+  link.href = href;
+  if (typeof options.filename === "string" && options.filename) link.download = options.filename;
+  link.rel = "noopener";
+  link.style.display = "none";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  if (options.blob) window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+  return true;
+}
+
+async function shareContent(payload = {}) {
+  const data = {
+    title: typeof payload.title === "string" ? payload.title : "",
+    text: typeof payload.text === "string" ? payload.text : "",
+    url: typeof payload.url === "string" ? payload.url : "",
+  };
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      await navigator.share(data);
+      return { shared: true, method: "web-share" };
+    }
+  } catch {
+    return { shared: false, method: "cancelled" };
+  }
+  const text = [data.title, data.text, data.url].filter(Boolean).join("\n");
+  if (text) {
+    try {
+      const ok = await ipcRenderer.invoke("smanga:copy-text", text);
+      if (ok) return { shared: true, method: "clipboard" };
+    } catch {
+      /* ignore */
+    }
+  }
+  return { shared: false, method: "unsupported" };
+}
+
+function pickFile(options = {}) {
+  if (typeof document === "undefined") return Promise.resolve([]);
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    if (typeof options.accept === "string" && options.accept) input.accept = options.accept;
+    if (options.multiple) input.multiple = true;
+    if (typeof options.capture === "string" && options.capture) input.setAttribute("capture", options.capture);
+    input.style.position = "fixed";
+    input.style.left = "-9999px";
+    input.style.opacity = "0";
+    let settled = false;
+    const finish = (files) => {
+      if (settled) return;
+      settled = true;
+      input.remove();
+      resolve(files);
+    };
+    input.addEventListener("change", () => finish(Array.from(input.files || [])));
+    input.addEventListener("cancel", () => finish([]));
+    if (!document.body) {
+      resolve([]);
+      return;
+    }
+    document.body.append(input);
+    input.click();
+  });
+}
+
+function selectFile(options = {}) {
+  const payload = {
+    multiple: Boolean(options && options.multiple),
+    accept: options && typeof options.accept === "string" ? options.accept.slice(0, 256) : "",
+  };
+  return ipcRenderer
+    .invoke("smanga:show-open-dialog", payload)
+    .catch(() => ({ canceled: true, filePaths: [] }));
+}
+
+function copyText(text) {
+  if (typeof text !== "string") return Promise.resolve(false);
+  return ipcRenderer.invoke("smanga:copy-text", text).catch(() => false);
+}
+
+const envInfo = detectEnv();
+const platformInfo = {
+  environment: envInfo.environment,
+  platform: envInfo.platform,
+  osVersion: envInfo.osVersion,
+  isWebView: envInfo.isWebView,
+  isMobile: envInfo.isMobile,
+  isIOS: envInfo.isIOS,
+  isAndroid: envInfo.isAndroid,
+  isElectron: true,
+};
+
+contextBridge.exposeInMainWorld("smangaClient", {
+  // 设置页配置（沿用既有契约）
+  getConfig: () => ipcRenderer.invoke("get-config"),
+  checkServer: (url) => ipcRenderer.invoke("check-server", typeof url === "string" ? url : ""),
+  saveServerUrl: (url) => ipcRenderer.invoke("save-server-url", typeof url === "string" ? url : ""),
+
+  // 与 src/utils/native-bridge.ts 对齐的桌面桥接
+  isElectron: true,
+  platform,
+  detectEnv,
+  getEnv: detectEnv,
+  refreshEnv: detectEnv,
+  getPlatformInfo: () => ({ ...platformInfo }),
+  getAppInfo: () => ipcRenderer.invoke("smanga:get-app-info").catch(() => ({})),
+  getVersion: () =>
+    ipcRenderer
+      .invoke("smanga:get-app-info")
+      .then((info) => (info && info.version) || "")
+      .catch(() => ""),
+  setTheme,
+  setNativeTheme: setTheme,
+  setStatusBarStyle,
+  setImmersive,
+  setFullscreen,
+  toggleFullscreen,
+  onThemeChange,
+  openExternal,
+  download: downloadFile,
+  share: shareContent,
+  pickFile,
+  selectFile,
+  copyText,
+});
+
+// 监听前端 Liquid Glass 主题类（html.smanga-dark-ui）与显式事件，同步原生窗口外观
+(function observeFrontendTheme() {
+  const inAppPage = typeof location !== "undefined" && /^https?:$/.test(location.protocol);
+  if (!inAppPage || typeof document === "undefined") return;
+
+  let lastDark = null;
+  let timer = null;
+
+  const readDark = () => {
+    const root = document.documentElement;
+    if (!root) return false;
+    if (root.classList.contains("smanga-dark-ui")) return true;
+    const attr = (root.getAttribute("data-theme") || root.getAttribute("data-color-theme") || "").toLowerCase();
+    if (attr === "dark") return true;
+    if (document.body && document.body.classList.contains("smanga-dark-ui")) return true;
+    return false;
+  };
+
+  const notify = () => {
+    const dark = readDark();
+    if (dark === lastDark) return;
+    lastDark = dark;
+    ipcRenderer.send("smanga:theme-detect", { dark });
+  };
+
+  const schedule = () => {
+    clearTimeout(timer);
+    timer = setTimeout(notify, 50);
+  };
+
+  const start = () => {
+    notify();
+    const root = document.documentElement;
+    if (root) {
+      new MutationObserver(schedule).observe(root, {
+        attributes: true,
+        attributeFilter: ["class", "data-theme", "data-color-theme"],
+      });
+    }
+    window.addEventListener("smanga:theme-change", (event) => {
+      const theme = normalizeTheme(event && event.detail);
+      if (theme !== "dark" && theme !== "light") return;
+      const dark = theme === "dark";
+      if (dark === lastDark) return;
+      lastDark = dark;
+      ipcRenderer.send("smanga:theme-detect", { dark });
+    });
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, { once: true });
+  } else {
+    start();
+  }
+})();
