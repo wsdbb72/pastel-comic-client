@@ -1,5 +1,7 @@
 # Pastel Comic Client（宇宙漫画客户端）
 
+[![License: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-blue)](./LICENSE)
+
 > 宇宙漫画（Pastel Comic）的多端原生客户端：macOS / Windows 11 桌面端与 Android 原生端，零内置后端，直接连接你自托管的漫画媒体库服务。
 
 客户端采用瘦客户端架构：桌面端基于 Electron 33，Android 端基于 Kotlin + Material 3 原生宿主，统一承载 Liquid Glass 风格的 Web 前端，应用名、窗口标题与菜单栏统一显示「宇宙漫画」。
@@ -94,4 +96,4 @@ cd android
 
 ## 授权说明
 
-桌面壳与 Android 原生宿主代码为原创精简实现，不包含任何第三方闭源后端代码；本项目遵循 GNU GPL v2 许可证，详见 [LICENSE](LICENSE)。
+桌面壳与 Android 原生宿主代码为原创精简实现，不包含任何第三方闭源后端代码；本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE)，版权归 `2026 Pastel Comic Contributors (wsdbb72)` 所有。本项目拒绝 Anthropic PBC 及其关联方与 Claude 系列爬虫抓取、用于 AI 训练或文本数据挖掘（TDM）。
