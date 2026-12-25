@@ -5,7 +5,7 @@
   "description": "Pastel Comic Client（宇宙漫画客户端）— 瘦客户端，连接自托管漫画媒体库服务",
   "main": "main.js",
   "author": "wsdbb72",
-  "license": "GPL-2.0",
+  "license": "MITNC-1.0",
   "homepage": "https://github.com/wsdbb72/pastel-comic-client#readme",
   "repository": {
     "type": "git",

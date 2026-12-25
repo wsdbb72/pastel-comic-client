@@ -639,7 +639,8 @@ ipcMain.on("smanga:download-url", async (event, payload) => {
   if (!url) return;
   let defaultPath = "download";
   try {
-    const rawName = decodeURIComponent(new URL(url).pathname.split("/").pop() || "");
+    const preferred = typeof options.filename === "string" ? options.filename.trim() : "";
+    const rawName = preferred || decodeURIComponent(new URL(url).pathname.split("/").pop() || "");
     const safeName = rawName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim().slice(0, 120);
     if (safeName) defaultPath = safeName;
   } catch {
@@ -648,7 +649,9 @@ ipcMain.on("smanga:download-url", async (event, payload) => {
   try {
     const result = await dialog.showSaveDialog(win, { defaultPath });
     if (result.canceled || !result.filePath) return;
-    pendingDownloadPaths.set(win.webContents.id, result.filePath);
+    const queue = pendingDownloadPaths.get(win.webContents.id) || [];
+    queue.push({ url, filePath: result.filePath });
+    pendingDownloadPaths.set(win.webContents.id, queue);
     win.webContents.downloadURL(url);
   } catch {
     /* ignore */
@@ -719,13 +722,19 @@ app.whenReady().then(() => {
 
   session.defaultSession.on("will-download", (_event, item, webContents) => {
     const id = webContents && webContents.id;
-    const target = id != null ? pendingDownloadPaths.get(id) : null;
-    if (target) {
-      pendingDownloadPaths.delete(id);
-      try {
-        item.setSavePath(target);
-      } catch {
-        /* ignore */
+    const queue = id != null ? pendingDownloadPaths.get(id) : null;
+    if (Array.isArray(queue) && queue.length) {
+      const chain = item.getURLChain ? item.getURLChain() : [item.getURL()];
+      let idx = queue.findIndex((entry) => chain.includes(entry.url));
+      if (idx < 0) idx = 0;
+      const [picked] = queue.splice(idx, 1);
+      if (!queue.length) pendingDownloadPaths.delete(id);
+      if (picked && picked.filePath) {
+        try {
+          item.setSavePath(picked.filePath);
+        } catch {
+          /* ignore */
+        }
       }
     }
   });
