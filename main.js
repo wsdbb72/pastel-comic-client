@@ -101,20 +101,25 @@ function openExternalSafe(raw) {
 }
 
 async function checkServer(url) {
-  // 任何 HTTP 响应（含 401/404）都视为可达，能区分网络层错误即可
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
-  try {
-    const res = await fetch(url + "/api/media", {
-      signal: controller.signal,
-      redirect: "follow",
-    });
-    return { ok: true, status: res.status };
-  } catch (err) {
-    return { ok: false, error: err.name === "AbortError" ? "连接超时（6 秒）" : String(err.message || err) };
-  } finally {
-    clearTimeout(timer);
+  // 优先探测无需鉴权的 /api/deploy/status，失败再回退 /api/media
+  for (const endpoint of ["/api/deploy/status", "/api/media"]) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch(url + endpoint, {
+        signal: controller.signal,
+        redirect: "follow",
+      });
+      return { ok: true, status: res.status };
+    } catch (err) {
+      if (endpoint === "/api/media") {
+        return { ok: false, error: err.name === "AbortError" ? "连接超时（5 秒）" : String(err.message || err) };
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return { ok: false, error: "连接失败" };
 }
 
 // ---------- 原生窗口外观（Liquid Glass / Mica） ----------
@@ -363,6 +368,24 @@ function createMainWindow(serverUrl) {
       .catch(() => {});
   });
 
+  // 主文档加载失败时展示友好重试页（忽略主动取消 -3）
+  mainWindow.webContents.on("did-fail-load", (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3 || !mainWindow || mainWindow.isDestroyed()) return;
+    showMain();
+    const safeDesc = String(errorDescription || "网络连接失败").replace(/[<>&"]/g, "");
+    const safeUrl = String(validatedURL || serverUrl || "").replace(/[<>&"]/g, "");
+    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>连接失败 · 宇宙漫画</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:${currentDark ? "#171827;color:#F0F0FA" : "#F6F5FC;color:#252840"}}
+.card{max-width:420px;padding:28px 30px;border-radius:20px;text-align:center;background:${currentDark ? "rgba(37,40,64,.88);border:1px solid rgba(255,255,255,.12)" : "rgba(255,255,255,.88);border:1px solid rgba(102,137,245,.2)"};box-shadow:0 18px 44px rgba(40,50,110,.16)}
+h2{margin:0 0 8px;font-size:19px}p{margin:0 0 18px;font-size:13px;opacity:.78;word-break:break-all}
+.btns{display:flex;gap:10px;justify-content:center}button{height:38px;padding:0 18px;border-radius:999px;border:0;font-weight:700;cursor:pointer}
+.pri{background:linear-gradient(135deg,#6689F5,#A78BFA);color:#fff}.sec{background:rgba(130,140,180,.18);color:inherit}</style></head>
+<body><div class="card"><h2>无法连接服务器</h2><p>${safeUrl}<br/>${safeDesc} (${Number(errorCode) || 0})</p>
+<div class="btns"><button class="pri" onclick="location.href=${JSON.stringify(serverUrl)}">重新连接</button>
+<button class="sec" onclick="window.smangaClient&&window.smangaClient.openSetup&&window.smangaClient.openSetup()">切换服务器</button></div></div></body></html>`;
+    mainWindow.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html)).catch(() => {});
+  });
+
   // 锁定窗口标题为「宇宙漫画」，不被网页 document.title 覆盖
   mainWindow.on("page-title-updated", (event) => {
     event.preventDefault();
@@ -399,12 +422,13 @@ function createSetupWindow() {
 }
 
 function openSetupWindow() {
-  if (setupWindow) {
+  if (setupWindow && !setupWindow.isDestroyed()) {
     setupWindow.focus();
     return;
   }
-  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+  const prevMain = mainWindow;
   createSetupWindow();
+  if (prevMain && !prevMain.isDestroyed()) prevMain.close();
 }
 
 function activeMainWindow() {
@@ -516,6 +540,11 @@ function buildMenu() {
 
 // ---------- IPC（设置页 + Native Bridge） ----------
 ipcMain.handle("get-config", (event) => (windowForSender(event) ? loadConfig() : {}));
+ipcMain.handle("open-setup", (event) => {
+  if (!windowForSender(event)) return false;
+  openSetupWindow();
+  return true;
+});
 
 ipcMain.handle("check-server", async (event, raw) => {
   if (!windowForSender(event)) return { ok: false, error: "未授权的请求" };
@@ -717,7 +746,7 @@ nativeTheme.on("updated", () => {
 });
 
 app.whenReady().then(() => {
-  if (isWin) app.setAppUserModelId("com.electron.smanga");
+  if (isWin) app.setAppUserModelId("com.pastelcomic.desktop");
   currentDark = nativeTheme.shouldUseDarkColors;
 
   session.defaultSession.on("will-download", (_event, item, webContents) => {

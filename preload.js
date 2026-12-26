@@ -242,6 +242,7 @@ contextBridge.exposeInMainWorld("smangaClient", {
   getConfig: () => ipcRenderer.invoke("get-config"),
   checkServer: (url) => ipcRenderer.invoke("check-server", typeof url === "string" ? url : ""),
   saveServerUrl: (url) => ipcRenderer.invoke("save-server-url", typeof url === "string" ? url : ""),
+  openSetup: () => ipcRenderer.invoke("open-setup"),
 
   // 与 src/utils/native-bridge.ts 对齐的桌面桥接
   isElectron: true,
@@ -282,10 +283,11 @@ contextBridge.exposeInMainWorld("smangaClient", {
   const readDark = () => {
     const root = document.documentElement;
     if (!root) return false;
-    if (root.classList.contains("pastel-dark-ui") || root.classList.contains("smanga-dark-ui")) return true;
+    if (root.classList.contains("pastel-dark-ui") || root.classList.contains("smanga-dark-ui") || root.classList.contains("sa-dark")) return true;
     const attr = (root.getAttribute("data-theme") || root.getAttribute("data-color-theme") || "").toLowerCase();
     if (attr === "dark") return true;
-    if (document.body && (document.body.classList.contains("pastel-dark-ui") || document.body.classList.contains("smanga-dark-ui"))) return true;
+    if (document.body && (document.body.classList.contains("pastel-dark-ui") || document.body.classList.contains("smanga-dark-ui") || document.body.classList.contains("sa-dark"))) return true;
+    if (document.querySelector && document.querySelector(".sa-dark, .tb-dark, .sd-dark")) return true;
     return false;
   };
 

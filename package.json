@@ -1,7 +1,7 @@
 {
   "name": "pastel-comic-client",
   "productName": "宇宙漫画",
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "Pastel Comic Client（宇宙漫画客户端）— 瘦客户端，连接自托管漫画媒体库服务",
   "main": "main.js",
   "author": "wsdbb72",

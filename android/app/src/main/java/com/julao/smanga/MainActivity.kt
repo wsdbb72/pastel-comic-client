@@ -62,7 +62,7 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
         const val EXTRA_SWITCH_SERVER = "switch_server"
         private const val SPLASH_MAX_MS = 2600L
         private const val BACK_JS =
-            "(async()=>{try{const fn=window.smangaNativeBack||window.onBackPressed||window.onAndroidBackPressed;if(typeof fn==='function'){return Boolean(await fn())}return false}catch(e){return false}})()"
+            "(()=>{try{if(typeof window.smangaNativeBackSync==='function'){return Boolean(window.smangaNativeBackSync())}const fn=window.smangaNativeBack||window.onBackPressed||window.onAndroidBackPressed;if(typeof fn==='function'){const r=fn();return r&&typeof r.then==='function'?false:Boolean(r)}return false}catch(e){return false}})()"
     }
 
     private lateinit var binding: ActivityMainBinding
@@ -537,7 +537,9 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
         binding.swipeRefresh.setProgressBackgroundColorSchemeColor(
             ContextCompat.getColor(this, R.color.glass_card)
         )
-        binding.swipeRefresh.setOnChildScrollUpCallback { _, _ -> binding.webView.scrollY > 0 }
+        // SPA 滚动在内部 .sa-main 容器完成，正常浏览时禁用系统下拉刷新以避免阅读器/列表误触发整页重载；仅错误态允许下拉重试
+        binding.swipeRefresh.isEnabled = false
+        binding.swipeRefresh.setOnChildScrollUpCallback { _, _ -> !hasError || binding.webView.scrollY > 0 }
         binding.swipeRefresh.setOnRefreshListener {
             if (hasError) reloadCurrent() else binding.webView.reload()
         }
@@ -651,6 +653,7 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
     }
 
     private fun showError(message: String?) {
+        binding.swipeRefresh.isEnabled = true
         binding.errorMessage.text = message ?: "请检查网络连接或服务器地址后重试。"
         if (binding.errorContainer.visibility != View.VISIBLE) {
             binding.errorContainer.alpha = 0f
@@ -660,6 +663,7 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
     }
 
     private fun hideError() {
+        binding.swipeRefresh.isEnabled = false
         if (binding.errorContainer.visibility == View.VISIBLE) {
             binding.errorContainer.animate().cancel()
             binding.errorContainer.visibility = View.GONE
