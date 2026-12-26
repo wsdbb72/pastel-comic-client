@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">宇宙漫画</string>
     <string name="setup_brand_title">宇宙漫画</string>
-    <string name="setup_brand_tagline">UNIVERSE COMICS · LIQUID GLASS</string>
+    <string name="setup_brand_tagline">Pastel Comic · Liquid Glass</string>
     <string name="setup_subtitle">连接你的自托管漫画服务端，开始沉浸式漫画阅读。</string>
     <string name="setup_url_hint">服务器地址</string>
     <string name="setup_url_helper">例如 http://192.168.1.10:9797（支持 http / https 自托管地址）</string>

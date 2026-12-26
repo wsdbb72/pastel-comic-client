@@ -5,7 +5,13 @@
 appId: com.electron.smanga
 productName: 宇宙漫画
 icon: assets/icon.ico
-copyright: GPL-2.0
+copyright: MITNC-1.0
+files:
+  - main.js
+  - preload.js
+  - setup.html
+  - package.json
+  - LICENSE
 directories:
   output: dist-builder
 win:

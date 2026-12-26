@@ -36,8 +36,8 @@ android {
         applicationId = "com.julao.smanga"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10203
-        versionName = "1.2.3"
+        versionCode = 10204
+        versionName = "1.2.4"
         vectorDrawables {
             useSupportLibrary = true
         }

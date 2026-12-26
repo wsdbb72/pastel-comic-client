@@ -15,7 +15,7 @@
 
 ## 下载
 
-前往 [Releases](https://github.com/wsdbb72/pastel-comic-client/releases)（由 GitHub Actions 自动构建并挂载）：
+当前最新版本：**v1.2.4**。前往 [Releases](https://github.com/wsdbb72/pastel-comic-client/releases)（由 GitHub Actions 自动构建并挂载）：
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
@@ -23,7 +23,7 @@
 | macOS (Intel) | `PastelComic-macos-v<版本>-x64.dmg` / `.zip` | Intel 机型 |
 | Windows x64 / arm64 安装器 | `PastelComic-windows-v<版本>-x64.exe` / `-arm64.exe` | NSIS 安装向导，可选安装目录 |
 | Windows x64 / arm64 绿色包 | `PastelComic-windows-v<版本>-x64.zip` / `-arm64.zip` | 解压后直接运行压缩包内主程序，免安装 |
-| Android | `PastelComic-android-v<版本>-debug.apk` / `PastelComic-android-v<版本>-signed.apk` | 原生客户端；release 使用正式发布 keystore 签名，可直接安装 |
+| Android | `PastelComic-android-v<版本>.apk` / `PastelComic-android-v<版本>-debug.apk` | 原生客户端；正式签名 release 可直接安装，debug 用于调试 |
 
 ### 安装说明
 
@@ -91,7 +91,7 @@ cd android
 
 - `build-macos`（macos-latest，arm64/x64 矩阵）：Forge 打包 zip + `hdiutil` 生成 DMG，统一输出 `PastelComic-macos-v<版本>-<arch>.dmg/.zip`；
 - `build-windows`（windows-latest，x64/arm64 矩阵）：Forge 绿色 zip + electron-builder NSIS 安装器，统一输出 `PastelComic-windows-v<版本>-<arch>.exe/.zip`；
-- `build-android`（ubuntu-latest，JDK 17 + Android SDK 35）：从 Secrets 还原 release keystore，构建 debug 与正式签名 release APK，并用 `apksigner verify --print-certs` 校验签名；
+- `build-android`（ubuntu-latest，JDK 17 + Android SDK 35）：从 Secrets 还原 release keystore，构建 debug 与正式签名 release APK（`PastelComic-android-v<版本>.apk`），并用 `apksigner verify --print-certs` 校验签名；
 - `release`（tag 触发）：汇总全部产物自动发布到 GitHub Release。
 
 ## 授权说明
