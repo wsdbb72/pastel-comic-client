@@ -246,7 +246,7 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
                         binding.downloadText.text = "正在下载：$firstName$extra"
                     }
                     if (isActivityStarted) {
-                        mainHandler.postDelayed(this@Runnable, 500L)
+                        mainHandler.postDelayed(downloadPoller, 500L)
                     }
                 }
             }
