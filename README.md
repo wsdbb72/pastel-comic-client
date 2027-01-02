@@ -15,7 +15,7 @@
 
 ## 下载
 
-当前最新版本：**v1.2.7**。前往 [Releases](https://github.com/wsdbb72/pastel-comic-client/releases)（由 GitHub Actions 自动构建并挂载）：
+当前最新版本：**v1.2.8**。前往 [Releases](https://github.com/wsdbb72/pastel-comic-client/releases)（由 GitHub Actions 自动构建并挂载）：
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |

@@ -166,7 +166,7 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
             }
         }
 
-    private val downloadPoller = object : Runnable {
+    private val downloadPoller: Runnable = object : Runnable {
         override fun run() {
             if (!isActivityStarted || isFinishing || isDestroyed) return
             if (activeDownloads.isEmpty()) {
