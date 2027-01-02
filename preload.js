@@ -134,7 +134,7 @@ function downloadFile(payload) {
     });
     return true;
   }
-  if (typeof document === "undefined") return false;
+  if (typeof document === "undefined" || !document.body) return false;
   const href = options.blob
     ? URL.createObjectURL(options.blob)
     : typeof options.data === "string"
@@ -151,7 +151,7 @@ function downloadFile(payload) {
   document.body.append(link);
   link.click();
   link.remove();
-  if (options.blob) window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+  if (options.blob) window.setTimeout(() => URL.revokeObjectURL(href), 60000);
   return true;
 }
 
@@ -243,6 +243,8 @@ contextBridge.exposeInMainWorld("smangaClient", {
   checkServer: (url) => ipcRenderer.invoke("check-server", typeof url === "string" ? url : ""),
   saveServerUrl: (url) => ipcRenderer.invoke("save-server-url", typeof url === "string" ? url : ""),
   openSetup: () => ipcRenderer.invoke("open-setup"),
+  closeSetup: () => ipcRenderer.invoke("close-setup"),
+  reloadServer: () => ipcRenderer.invoke("reload-server"),
 
   // 与 src/utils/native-bridge.ts 对齐的桌面桥接
   isElectron: true,
@@ -334,11 +336,23 @@ contextBridge.exposeInMainWorld("smangaClient", {
   if (platform !== "macos") return;
   if (typeof document === "undefined") return;
 
-  const applyRoot = () => {
+  const applyRoot = (fullscreen = false) => {
     const root = document.documentElement;
     if (!root) return;
     root.classList.add("is-macos-client");
-    root.style.setProperty("--mac-titlebar-safe-top", "38px");
+    root.classList.toggle("is-macos-fullscreen", Boolean(fullscreen));
+    root.style.setProperty("--mac-titlebar-safe-top", fullscreen ? "0px" : "38px");
+  };
+
+  const syncReaderDragbar = () => {
+    const bar = document.getElementById("pastel-macos-dragbar");
+    if (!bar) return;
+    const isReader =
+      Boolean(document.querySelector(".reader-shell, .browse-view, [data-reader-shell]")) ||
+      /\/(?:reader|browse|flow|single|double|half|pdf)\b/i.test(
+        (location.pathname || "") + " " + (location.hash || ""),
+      );
+    bar.classList.toggle("is-reader-narrow", isReader);
   };
 
   const injectStyle = () => {
@@ -392,6 +406,13 @@ html.is-macos-client #pastel-macos-dragbar {
   background: transparent;
   pointer-events: none;
 }
+html.is-macos-fullscreen #pastel-macos-dragbar {
+  display: none !important;
+}
+html.is-macos-client #pastel-macos-dragbar.is-reader-narrow {
+  right: auto;
+  width: 96px;
+}
 html.is-macos-client button,
 html.is-macos-client a,
 html.is-macos-client input,
@@ -405,17 +426,34 @@ html.is-macos-client [role="button"] {
   };
 
   const ensureDragbar = () => {
-    if (document.getElementById("pastel-macos-dragbar")) return;
+    if (document.getElementById("pastel-macos-dragbar")) {
+      syncReaderDragbar();
+      return;
+    }
     const bar = document.createElement("div");
     bar.id = "pastel-macos-dragbar";
     bar.setAttribute("aria-hidden", "true");
     (document.body || document.documentElement).appendChild(bar);
+    syncReaderDragbar();
   };
 
+  ipcRenderer.on("smanga:fullscreen-changed", (_event, payload) => {
+    applyRoot(Boolean(payload && payload.fullscreen));
+  });
+
   const applyAll = () => {
-    applyRoot();
+    applyRoot(false);
     injectStyle();
     ensureDragbar();
+    window.addEventListener("hashchange", syncReaderDragbar);
+    window.addEventListener("popstate", syncReaderDragbar);
+    if (document.body) {
+      let t = null;
+      new MutationObserver(() => {
+        clearTimeout(t);
+        t = setTimeout(syncReaderDragbar, 120);
+      }).observe(document.body, { childList: true, subtree: false });
+    }
   };
 
   if (document.readyState === "loading") {

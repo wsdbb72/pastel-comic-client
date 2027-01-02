@@ -38,7 +38,7 @@ Electron Forge 直接交叉打包，无需额外依赖：
 ```
 npx electron-forge make --platform=win32 --arch=x64
 ls -lh out/make/zip/win32/x64/
-# → 宇宙漫画-win32-x64-<版本>.zip
+# → 宇宙漫画-win32-x64-<版本>.zip（CI 发布时会重命名为 PastelComic-windows-v<版本>-x64.zip）
 ```
 
 ## 3. 构建 Windows 安装器（Setup.exe，推荐）
@@ -66,7 +66,7 @@ wine cmd /c "echo ok"   # 验证：输出 ok 即就绪
 npm i -D electron-builder          # 首次
 npx electron-builder --win nsis --x64
 ls -lh dist-builder/*.exe
-# → 宇宙漫画-Setup-<版本>-x64.exe
+# → PastelComic-windows-v<版本>-x64.exe
 ```
 
 说明：
@@ -89,14 +89,14 @@ df -h /   # 确认 ≥ 4G 可用再跑 electron-builder
 在本机执行（中文文件名可直接用）：
 
 ```
-scp -P 2222 <token>@<真实IP>:/tmp/pastel-comic-build/dist-builder/宇宙漫画-Setup-*.exe ./
-scp -P 2222 <token>@<真实IP>:/tmp/pastel-comic-build/out/make/zip/win32/x64/宇宙漫画-win32-x64-*.zip ./
+scp -P 2222 <token>@<真实IP>:/tmp/pastel-comic-build/dist-builder/PastelComic-windows-v*-x64.exe ./
+scp -P 2222 <token>@<真实IP>:/tmp/pastel-comic-build/out/make/zip/win32/x64/宇宙漫画-win32-x64-*.zip ./PastelComic-windows-v<版本>-x64.zip
 ```
 
 ## 6. 发布到 GitHub Release
 
 ```
-gh release upload v<版本> 宇宙漫画-Setup-*.exe 宇宙漫画-win32-x64-*.zip
+gh release upload v<版本> PastelComic-windows-v<版本>-x64.exe PastelComic-windows-v<版本>-x64.zip
 ```
 
 ## 7. 收尾清理（instabox 是共享/临时盘）

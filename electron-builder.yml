@@ -2,7 +2,7 @@
 # 用法：npm i -D electron-builder && npm run build:win        # x64 安装器
 #       npx electron-builder --win nsis --arm64               # arm64 安装器
 # 产物输出到 dist-builder/：PastelComic-windows-v<版本>-<arch>.exe
-appId: com.electron.smanga
+appId: com.pastelcomic.desktop
 productName: 宇宙漫画
 icon: assets/icon.ico
 copyright: MITNC-1.0

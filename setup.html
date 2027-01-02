@@ -272,6 +272,29 @@
       filter: saturate(0.8);
     }
 
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+    }
+
+    .btn-row button {
+      margin-top: 0;
+      flex: 1 1 auto;
+    }
+
+    button.btn-cancel {
+      flex: 0 0 auto;
+      width: auto;
+      padding: 0 18px;
+      background: var(--input-bg);
+      border: 1px solid var(--input-border);
+      color: var(--text);
+      box-shadow: none;
+      font-weight: 600;
+      display: none;
+    }
+
     .status {
       margin-top: 14px;
       font-size: 13px;
@@ -330,15 +353,36 @@
     <label for="serverUrl">服务器地址</label>
     <input id="serverUrl" type="text" placeholder="http://192.168.1.10:9797" spellcheck="false" autocomplete="off" autofocus />
     <p class="hint">首次连接会进行可达性检测；检测失败也可以强制保存。</p>
-    <button id="connectBtn" type="button">检测并连接</button>
+    <div class="btn-row">
+      <button id="cancelBtn" class="btn-cancel" type="button">返回</button>
+      <button id="connectBtn" type="button">检测并连接</button>
+    </div>
     <div id="status" class="status" role="status" aria-live="polite"></div>
   </main>
 
   <script>
     const input = document.getElementById("serverUrl");
     const btn = document.getElementById("connectBtn");
+    const cancelBtn = document.getElementById("cancelBtn");
     const status = document.getElementById("status");
     const bridge = window.smangaClient;
+
+    if (bridge && typeof bridge.getConfig === "function") {
+      bridge.getConfig().then((cfg) => {
+        if (cfg && typeof cfg.serverUrl === "string" && cfg.serverUrl.trim()) {
+          if (!input.value.trim()) input.value = cfg.serverUrl.trim();
+          cancelBtn.style.display = "inline-flex";
+          cancelBtn.style.alignItems = "center";
+          cancelBtn.style.justifyContent = "center";
+        }
+      }).catch(() => {});
+    }
+
+    cancelBtn.addEventListener("click", () => {
+      if (bridge && typeof bridge.closeSetup === "function") {
+        bridge.closeSetup();
+      }
+    });
 
     function setStatus(text, cls) {
       status.textContent = text;

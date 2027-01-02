@@ -21,6 +21,10 @@ class SmangaBridge(private val host: Host) {
         fun setEdgeToEdge(enabled: Boolean)
         fun openExternal(url: String)
         fun download(url: String, filename: String)
+        fun startBlobDownload(token: String, filename: String, mimeType: String)
+        fun appendBlobChunk(token: String, base64Chunk: String)
+        fun finishBlobDownload(token: String)
+        fun cancelBlobDownload(token: String, reason: String)
         fun share(title: String, text: String, url: String)
         fun hasCredentials(): Boolean
         fun selectFile()
@@ -80,8 +84,38 @@ class SmangaBridge(private val host: Host) {
 
     @JavascriptInterface
     fun download(url: String?, filename: String?) {
-        val safe = httpUrl(url) ?: return
+        val raw = url?.trim().orEmpty()
+        if (raw.isEmpty() || raw.length > 65536) return
+        val safe = if (raw.startsWith("blob:") || raw.startsWith("data:")) raw else httpUrl(raw) ?: return
         host.download(safe, filename.orEmpty().trim().take(120))
+    }
+
+    @JavascriptInterface
+    fun startBlobDownload(token: String?, filename: String?, mimeType: String?) {
+        val t = token?.trim().orEmpty()
+        if (t.isEmpty() || t.length > 64) return
+        host.startBlobDownload(t, filename.orEmpty().trim().take(120), mimeType.orEmpty().trim().take(120))
+    }
+
+    @JavascriptInterface
+    fun appendBlobChunk(token: String?, base64Chunk: String?) {
+        val t = token?.trim().orEmpty()
+        if (t.isEmpty() || t.length > 64 || base64Chunk.isNullOrEmpty()) return
+        host.appendBlobChunk(t, base64Chunk)
+    }
+
+    @JavascriptInterface
+    fun finishBlobDownload(token: String?) {
+        val t = token?.trim().orEmpty()
+        if (t.isEmpty() || t.length > 64) return
+        host.finishBlobDownload(t)
+    }
+
+    @JavascriptInterface
+    fun cancelBlobDownload(token: String?, reason: String?) {
+        val t = token?.trim().orEmpty()
+        if (t.isEmpty() || t.length > 64) return
+        host.cancelBlobDownload(t, reason.orEmpty().take(120))
     }
 
     @JavascriptInterface

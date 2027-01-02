@@ -73,6 +73,14 @@ class SetupActivity : AppCompatActivity() {
         setupBack()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!::binding.isInitialized) return
+        applySystemBars()
+        binding.auroraBg.updateNightMode(isNightMode())
+        ViewCompat.requestApplyInsets(binding.setupRoot)
+    }
+
     private fun isNightMode(): Boolean {
         return (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
@@ -279,35 +287,38 @@ class SetupActivity : AppCompatActivity() {
     }
 
     private fun probeOnce(baseUrl: String): Pair<Int?, String?> {
-        var connection: HttpURLConnection? = null
-        return try {
-            val endpoint = URL(baseUrl.trimEnd('/') + "/api/deploy/status")
-            connection = (endpoint.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 6000
-                readTimeout = 6000
-                instanceFollowRedirects = true
-                useCaches = false
-                setRequestProperty("Accept", "application/json, text/plain, */*")
-                setRequestProperty("User-Agent", "SmangaAPK/1.0 (Android)")
-            }
-            val code = connection.responseCode
-            code to null
-        } catch (_: SocketTimeoutException) {
-            null to "连接超时（6 秒）"
-        } catch (_: UnknownHostException) {
-            null to "无法解析服务器地址"
-        } catch (_: SSLException) {
-            null to "HTTPS 证书校验失败"
-        } catch (e: Exception) {
-            null to (e.message?.take(80) ?: "网络不可达")
-        } finally {
+        var lastErr: String? = null
+        for (path in listOf("/api/deploy/status", "/api/media")) {
+            var connection: HttpURLConnection? = null
             try {
-                connection?.disconnect()
-            } catch (_: Exception) {
-                /* ignore */
+                val endpoint = URL(baseUrl.trimEnd('/') + path)
+                connection = (endpoint.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    instanceFollowRedirects = true
+                    useCaches = false
+                    setRequestProperty("Accept", "application/json, text/plain, */*")
+                    setRequestProperty("User-Agent", "SmangaAPK/1.0 (Android)")
+                }
+                return connection.responseCode to null
+            } catch (_: SocketTimeoutException) {
+                lastErr = "连接超时（5 秒）"
+            } catch (_: UnknownHostException) {
+                lastErr = "无法解析服务器地址"
+            } catch (_: SSLException) {
+                lastErr = "HTTPS 证书校验失败"
+            } catch (e: Exception) {
+                lastErr = e.message?.take(80) ?: "网络不可达"
+            } finally {
+                try {
+                    connection?.disconnect()
+                } catch (_: Exception) {
+                    /* ignore */
+                }
             }
         }
+        return null to (lastErr ?: "网络不可达")
     }
 
     override fun onDestroy() {

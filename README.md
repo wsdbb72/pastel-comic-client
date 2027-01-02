@@ -15,7 +15,7 @@
 
 ## 下载
 
-当前最新版本：**v1.2.4**。前往 [Releases](https://github.com/wsdbb72/pastel-comic-client/releases)（由 GitHub Actions 自动构建并挂载）：
+当前最新版本：**v1.2.6**。前往 [Releases](https://github.com/wsdbb72/pastel-comic-client/releases)（由 GitHub Actions 自动构建并挂载）：
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
@@ -34,7 +34,7 @@
 ## 使用
 
 1. 首次启动进入「连接服务器」页，输入自托管服务地址（例如 `http://192.168.1.10:9797`），缺省协议自动补 `http://`。
-2. 点击主按钮会异步探测 `/api/deploy/status`（6 秒超时；`http` 不通自动尝试 `https`）；网络层失败时按钮变为「仍然保存并进入」，可强制保存。
+2. 点击主按钮会异步探测 `/api/deploy/status`（5 秒超时；`http` 不通自动尝试 `https`）；网络层失败时按钮变为「仍然保存」，可强制保存。
 3. 之后进入漫画网页界面，数据、收藏、进度与浏览器访问一致。
 4. 切换服务器：macOS 菜单栏 宇宙漫画 →「切换服务器…」（⌘,）；Windows 菜单 文件 →「切换服务器…」（Ctrl+,）；Android 右上角 ⋯ →「切换服务器…」。
 
@@ -73,7 +73,7 @@ npm i -D electron-builder && npm run build:win # Windows x64 NSIS 安装器
 npm run build:win:arm64                        # Windows arm64 NSIS 安装器
 ```
 
-- macOS DMG：`hdiutil create -volname 宇宙漫画 -srcfolder "out/宇宙漫画-darwin-<arch>/宇宙漫画.app" -ov -format UDZO xxx.dmg`。
+- macOS DMG：先在临时目录放 `宇宙漫画.app` 和 `/Applications` 软链接，再执行 `hdiutil create -volname "Pastel Comic" -srcfolder <staging_dir> -ov -format UDZO PastelComic-macos-v<版本>-<arch>.dmg`。
 - Windows 安装器输出至 `dist-builder/`，Linux 云机无 Windows 真机构建详见 [BUILD-WINDOWS.md](BUILD-WINDOWS.md)。
 - Android：
 

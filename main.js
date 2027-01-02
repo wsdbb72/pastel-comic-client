@@ -93,6 +93,19 @@ function sameOrigin(a, b) {
   }
 }
 
+function sanitizeFilename(raw, fallback = "pastel_comic_download") {
+  let name = String(raw || "")
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_")
+    .replace(/\.{2,}/g, "_")
+    .replace(/^[\s.]+|[\s.]+$/g, "")
+    .slice(0, 120);
+  if (!name) return fallback;
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name)) {
+    name = "_" + name;
+  }
+  return name;
+}
+
 function openExternalSafe(raw) {
   const url = normalizeExternalUrl(raw);
   if (!url) return false;
@@ -257,6 +270,9 @@ async function dispatchFrontendBack(win) {
     const handled = await win.webContents.executeJavaScript(
       `(async () => {
         try {
+          if (typeof window.smangaNativeBackSync === "function") {
+            return Boolean(window.smangaNativeBackSync());
+          }
           const fn = window.smangaNativeBack || window.onBackPressed || window.onAndroidBackPressed;
           if (typeof fn === "function") return Boolean(await fn());
           return false;
@@ -343,16 +359,26 @@ function createMainWindow(serverUrl) {
     webPreferences: secureWebPreferences(),
   });
   applyWindowBackground(mainWindow, currentDark);
+  // 禁用浏览器级双指捏合缩放，避免与漫画阅读器手势/Ctrl+滚轮缩放冲突
+  try {
+    mainWindow.webContents.setVisualZoomLevelLimits(1, 1);
+  } catch {
+    /* ignore */
+  }
   mainWindow.loadURL(serverUrl);
 
   const showMain = () => {
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) mainWindow.show();
   };
-  mainWindow.once("ready-to-show", showMain);
-  mainWindow.webContents.once("did-finish-load", showMain);
-  // 远端页面整页导航后补注 macOS 安全区标记，避免 preload 场景差异导致丢失
-  mainWindow.webContents.on("did-finish-load", () => {
-    if (!isMac || !mainWindow || mainWindow.isDestroyed()) return;
+  const syncFullscreenState = (fullscreen) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const isFs = Boolean(fullscreen);
+    try {
+      mainWindow.webContents.send("smanga:fullscreen-changed", { fullscreen: isFs });
+    } catch {
+      /* ignore */
+    }
+    if (!isMac) return;
     mainWindow.webContents
       .executeJavaScript(
         `(() => {
@@ -360,12 +386,32 @@ function createMainWindow(serverUrl) {
             const root = document.documentElement;
             if (!root) return;
             root.classList.add("is-macos-client");
-            root.style.setProperty("--mac-titlebar-safe-top", "38px");
+            root.classList.toggle("is-macos-fullscreen", ${JSON.stringify(isFs)});
+            root.style.setProperty("--mac-titlebar-safe-top", ${JSON.stringify(isFs ? "0px" : "38px")});
           } catch {}
         })()`,
         true,
       )
       .catch(() => {});
+  };
+  mainWindow.on("enter-full-screen", () => syncFullscreenState(true));
+  mainWindow.on("leave-full-screen", () => syncFullscreenState(false));
+  mainWindow.on("enter-html-full-screen", () => syncFullscreenState(true));
+  mainWindow.on("leave-html-full-screen", () => syncFullscreenState(false));
+  mainWindow.once("ready-to-show", showMain);
+  mainWindow.webContents.once("did-finish-load", showMain);
+  // 远端页面整页导航后复位页面级缩放并补注 macOS 安全区标记
+  mainWindow.webContents.on("did-finish-load", () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    try {
+      mainWindow.webContents.setVisualZoomLevelLimits(1, 1);
+      if (mainWindow.webContents.getZoomFactor() !== 1) {
+        mainWindow.webContents.setZoomFactor(1);
+      }
+    } catch {
+      /* ignore */
+    }
+    if (isMac) syncFullscreenState(mainWindow.isFullScreen());
   });
 
   // 主文档加载失败时展示友好重试页（忽略主动取消 -3）
@@ -381,8 +427,20 @@ h2{margin:0 0 8px;font-size:19px}p{margin:0 0 18px;font-size:13px;opacity:.78;wo
 .btns{display:flex;gap:10px;justify-content:center}button{height:38px;padding:0 18px;border-radius:999px;border:0;font-weight:700;cursor:pointer}
 .pri{background:linear-gradient(135deg,#6689F5,#A78BFA);color:#fff}.sec{background:rgba(130,140,180,.18);color:inherit}</style></head>
 <body><div class="card"><h2>无法连接服务器</h2><p>${safeUrl}<br/>${safeDesc} (${Number(errorCode) || 0})</p>
-<div class="btns"><button class="pri" onclick="location.href=${JSON.stringify(serverUrl)}">重新连接</button>
-<button class="sec" onclick="window.smangaClient&&window.smangaClient.openSetup&&window.smangaClient.openSetup()">切换服务器</button></div></div></body></html>`;
+<div class="btns"><button class="pri" id="retryBtn" type="button">重新连接</button>
+<button class="sec" id="setupBtn" type="button">切换服务器</button></div></div>
+<script>
+document.getElementById("retryBtn").addEventListener("click", function () {
+  if (window.smangaClient && typeof window.smangaClient.reloadServer === "function") {
+    window.smangaClient.reloadServer();
+  }
+});
+document.getElementById("setupBtn").addEventListener("click", function () {
+  if (window.smangaClient && typeof window.smangaClient.openSetup === "function") {
+    window.smangaClient.openSetup();
+  }
+});
+</script></body></html>`;
     mainWindow.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html)).catch(() => {});
   });
 
@@ -395,18 +453,24 @@ h2{margin:0 0 8px;font-size:19px}p{margin:0 0 18px;font-size:13px;opacity:.78;wo
   attachWindowGuards(mainWindow, { serverUrl, allowSameOrigin: true });
   attachNavigationShortcuts(mainWindow);
 
+  const wcId = mainWindow.webContents.id;
+  mainWindow.webContents.once("destroyed", () => {
+    pendingDownloadPaths.delete(wcId);
+  });
   mainWindow.on("closed", () => {
+    pendingDownloadPaths.delete(wcId);
     mainWindow = null;
   });
 }
 
-function createSetupWindow() {
+function createSetupWindow(parentWin = null) {
   setupWindow = createBrowserWindow({
     width: 640,
     height: 540,
     resizable: false,
     title: "连接服务器 · 宇宙漫画",
     show: false,
+    ...(parentWin && !parentWin.isDestroyed() ? { parent: parentWin, modal: isMac } : {}),
     ...chromeOptions(),
     webPreferences: secureWebPreferences(),
   });
@@ -426,9 +490,8 @@ function openSetupWindow() {
     setupWindow.focus();
     return;
   }
-  const prevMain = mainWindow;
-  createSetupWindow();
-  if (prevMain && !prevMain.isDestroyed()) prevMain.close();
+  const prevMain = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  createSetupWindow(prevMain);
 }
 
 function activeMainWindow() {
@@ -507,9 +570,34 @@ function buildMenu() {
         { role: "reload" },
         { role: "forceReload" },
         { type: "separator" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
-        { role: "resetZoom" },
+        {
+          label: "放大界面",
+          accelerator: "Alt+CmdOrCtrl+=",
+          click: () => {
+            const win = activeMainWindow();
+            if (!win) return;
+            const next = Math.min(2, Number((win.webContents.getZoomFactor() + 0.1).toFixed(2)));
+            win.webContents.setZoomFactor(next);
+          },
+        },
+        {
+          label: "缩小界面",
+          accelerator: "Alt+CmdOrCtrl+-",
+          click: () => {
+            const win = activeMainWindow();
+            if (!win) return;
+            const next = Math.max(0.6, Number((win.webContents.getZoomFactor() - 0.1).toFixed(2)));
+            win.webContents.setZoomFactor(next);
+          },
+        },
+        {
+          label: "重置界面缩放",
+          accelerator: "Alt+CmdOrCtrl+0",
+          click: () => {
+            const win = activeMainWindow();
+            if (win) win.webContents.setZoomFactor(1);
+          },
+        },
         { type: "separator" },
         { role: "togglefullscreen" },
       ],
@@ -545,6 +633,24 @@ ipcMain.handle("open-setup", (event) => {
   openSetupWindow();
   return true;
 });
+ipcMain.handle("close-setup", (event) => {
+  const win = windowForSender(event);
+  if (!win || win !== setupWindow) return false;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    setupWindow.close();
+    mainWindow.focus();
+    return true;
+  }
+  return false;
+});
+ipcMain.handle("reload-server", (event) => {
+  const win = windowForSender(event);
+  if (!win || win !== mainWindow) return false;
+  const cfg = loadConfig();
+  if (!cfg.serverUrl) return false;
+  win.loadURL(cfg.serverUrl).catch(() => {});
+  return true;
+});
 
 ipcMain.handle("check-server", async (event, raw) => {
   if (!windowForSender(event)) return { ok: false, error: "未授权的请求" };
@@ -560,11 +666,27 @@ ipcMain.handle("check-server", async (event, raw) => {
   return { ...result, url };
 });
 
-ipcMain.handle("save-server-url", (event, raw) => {
+ipcMain.handle("save-server-url", async (event, raw) => {
   if (!windowForSender(event)) return { ok: false, error: "未授权的请求" };
   const url = normalizeUrl(raw);
   if (!url) return { ok: false, error: "地址无效" };
+  const prevCfg = loadConfig();
+  const prevUrl = prevCfg && prevCfg.serverUrl ? prevCfg.serverUrl : "";
   saveConfig({ serverUrl: url });
+  // 切换服务器地址时清理旧站 Cookie / Storage / Cache，防止同主机换端口串 pc_reader_sess 会话
+  if (prevUrl && prevUrl !== url) {
+    try {
+      const oldOrigin = new URL(prevUrl).origin;
+      await session.defaultSession.clearStorageData({
+        origin: oldOrigin,
+        storages: ["cookies", "localstorage", "cachestorage"],
+      });
+      await session.defaultSession.clearCache();
+      await session.defaultSession.cookies.flushStore();
+    } catch {
+      /* ignore */
+    }
+  }
   if (setupWindow && !setupWindow.isDestroyed()) setupWindow.close();
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
   createMainWindow(url);
@@ -666,20 +788,22 @@ ipcMain.on("smanga:download-url", async (event, payload) => {
   const options = typeof payload === "string" ? { url: payload } : payload || {};
   const url = normalizeExternalUrl(options.url);
   if (!url) return;
-  let defaultPath = "download";
+  let defaultPath = "pastel_comic_download";
   try {
     const preferred = typeof options.filename === "string" ? options.filename.trim() : "";
     const rawName = preferred || decodeURIComponent(new URL(url).pathname.split("/").pop() || "");
-    const safeName = rawName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim().slice(0, 120);
-    if (safeName) defaultPath = safeName;
+    defaultPath = sanitizeFilename(rawName);
   } catch {
     /* ignore */
   }
   try {
     const result = await dialog.showSaveDialog(win, { defaultPath });
     if (result.canceled || !result.filePath) return;
-    const queue = pendingDownloadPaths.get(win.webContents.id) || [];
-    queue.push({ url, filePath: result.filePath });
+    const now = Date.now();
+    const queue = (pendingDownloadPaths.get(win.webContents.id) || []).filter(
+      (entry) => now - entry.createdAt < 30000,
+    );
+    queue.push({ url, filePath: result.filePath, createdAt: now });
     pendingDownloadPaths.set(win.webContents.id, queue);
     win.webContents.downloadURL(url);
   } catch {
@@ -751,20 +875,24 @@ app.whenReady().then(() => {
 
   session.defaultSession.on("will-download", (_event, item, webContents) => {
     const id = webContents && webContents.id;
-    const queue = id != null ? pendingDownloadPaths.get(id) : null;
-    if (Array.isArray(queue) && queue.length) {
+    const rawQueue = id != null ? pendingDownloadPaths.get(id) : null;
+    if (Array.isArray(rawQueue) && rawQueue.length) {
+      const now = Date.now();
+      const queue = rawQueue.filter((entry) => now - entry.createdAt < 30000);
       const chain = item.getURLChain ? item.getURLChain() : [item.getURL()];
-      let idx = queue.findIndex((entry) => chain.includes(entry.url));
-      if (idx < 0) idx = 0;
-      const [picked] = queue.splice(idx, 1);
-      if (!queue.length) pendingDownloadPaths.delete(id);
-      if (picked && picked.filePath) {
-        try {
-          item.setSavePath(picked.filePath);
-        } catch {
-          /* ignore */
+      const idx = queue.findIndex((entry) => chain.includes(entry.url));
+      if (idx >= 0) {
+        const [picked] = queue.splice(idx, 1);
+        if (picked && picked.filePath) {
+          try {
+            item.setSavePath(picked.filePath);
+          } catch {
+            /* ignore */
+          }
         }
       }
+      if (queue.length) pendingDownloadPaths.set(id, queue);
+      else pendingDownloadPaths.delete(id);
     }
   });
 
@@ -783,6 +911,14 @@ app.whenReady().then(() => {
       else createSetupWindow();
     }
   });
+});
+
+app.on("before-quit", () => {
+  try {
+    session.defaultSession.cookies.flushStore().catch(() => {});
+  } catch {
+    /* ignore */
+  }
 });
 
 app.on("window-all-closed", () => {

@@ -44,6 +44,22 @@ class AuroraBackgroundView @JvmOverloads constructor(
             Configuration.UI_MODE_NIGHT_YES
     }
 
+    fun updateNightMode(isDark: Boolean) {
+        if (dark == isDark) return
+        dark = isDark
+        rebuildShaders(width.toFloat(), height.toFloat())
+        invalidate()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == View.VISIBLE) {
+            if (animator == null) startAnimation() else animator?.resume()
+        } else {
+            animator?.pause()
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         startAnimation()

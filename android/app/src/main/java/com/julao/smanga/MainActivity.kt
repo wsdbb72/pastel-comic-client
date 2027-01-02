@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,6 +19,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.os.SystemClock
+import android.provider.MediaStore
+import android.util.Base64
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
@@ -32,9 +35,17 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
+import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStream
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import org.json.JSONObject
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -70,15 +81,33 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
 
     @Volatile
     private var splashDone = false
+    @Volatile
     private var currentUrl: String? = null
     private var hasError = false
     private var edgeToEdgeEnabled = true
+    private var isImmersiveMode = false
+    private var isActivityStarted = false
     private var backPending = false
+    private var backToken = 0
     private var lastBackAt = 0L
     private var renderGone = false
+    private var customView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingDownload: PendingDownload? = null
     private val activeDownloads = LinkedHashMap<Long, String>()
+    private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "pastel-android-io").apply { isDaemon = true }
+    }
+    private val activeBlobDownloads = ConcurrentHashMap<String, BlobDownloadSession>()
+
+    private data class BlobDownloadSession(
+        val filename: String,
+        val mimeType: String,
+        val uri: Uri?,
+        val file: File?,
+        val stream: OutputStream
+    )
 
     private data class PendingDownload(
         val url: String,
@@ -139,75 +168,88 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
 
     private val downloadPoller = object : Runnable {
         override fun run() {
+            if (!isActivityStarted || isFinishing || isDestroyed) return
             if (activeDownloads.isEmpty()) {
                 binding.downloadCard.visibility = View.GONE
                 return
             }
+            val snapshot = LinkedHashMap(activeDownloads)
             val manager = getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
             if (manager == null) {
                 activeDownloads.clear()
                 binding.downloadCard.visibility = View.GONE
                 return
             }
-            var doneBytes = 0L
-            var totalBytes = 0L
-            val iterator = activeDownloads.entries.iterator()
-            while (iterator.hasNext()) {
-                val entry = iterator.next()
-                val id = entry.key
-                val name = entry.value
-                var status = DownloadManager.STATUS_RUNNING
-                var bytes = 0L
-                var size = -1L
-                val cursor = manager.query(DownloadManager.Query().setFilterById(id))
-                if (cursor == null) {
-                    status = DownloadManager.STATUS_FAILED
-                } else {
-                    cursor.use { c ->
-                        if (c.moveToFirst()) {
-                            val statusIdx = c.getColumnIndex(DownloadManager.COLUMN_STATUS)
-                            val bytesIdx = c.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                            val totalIdx = c.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                            if (statusIdx >= 0) status = c.getInt(statusIdx)
-                            if (bytesIdx >= 0) bytes = c.getLong(bytesIdx)
-                            if (totalIdx >= 0) size = c.getLong(totalIdx)
-                        } else {
-                            status = DownloadManager.STATUS_FAILED
+            ioExecutor.execute {
+                var doneBytes = 0L
+                var totalBytes = 0L
+                val finished = mutableListOf<Pair<Long, Pair<Boolean, String>>>()
+                for ((id, name) in snapshot) {
+                    var status = DownloadManager.STATUS_RUNNING
+                    var bytes = 0L
+                    var size = -1L
+                    val cursor = try {
+                        manager.query(DownloadManager.Query().setFilterById(id))
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (cursor == null) {
+                        status = DownloadManager.STATUS_FAILED
+                    } else {
+                        cursor.use { c ->
+                            if (c.moveToFirst()) {
+                                val statusIdx = c.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                                val bytesIdx = c.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                                val totalIdx = c.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                                if (statusIdx >= 0) status = c.getInt(statusIdx)
+                                if (bytesIdx >= 0) bytes = c.getLong(bytesIdx)
+                                if (totalIdx >= 0) size = c.getLong(totalIdx)
+                            } else {
+                                status = DownloadManager.STATUS_FAILED
+                            }
+                        }
+                    }
+                    when (status) {
+                        DownloadManager.STATUS_SUCCESSFUL -> finished.add(id to (true to name))
+                        DownloadManager.STATUS_FAILED -> finished.add(id to (false to name))
+                        else -> {
+                            if (bytes > 0) doneBytes += bytes
+                            if (size > 0) totalBytes += size
                         }
                     }
                 }
-                when (status) {
-                    DownloadManager.STATUS_SUCCESSFUL -> {
-                        iterator.remove()
-                        Toast.makeText(this@MainActivity, "下载完成：$name", Toast.LENGTH_SHORT).show()
+                mainHandler.post {
+                    if (isFinishing || isDestroyed || !::binding.isInitialized) return@post
+                    for ((id, outcome) in finished) {
+                        activeDownloads.remove(id)
+                        val (ok, name) = outcome
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (ok) "下载完成：$name" else "下载失败：$name",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
-                    DownloadManager.STATUS_FAILED -> {
-                        iterator.remove()
-                        Toast.makeText(this@MainActivity, "下载失败：$name", Toast.LENGTH_SHORT).show()
+                    if (activeDownloads.isEmpty()) {
+                        binding.downloadCard.visibility = View.GONE
+                        return@post
                     }
-                    else -> {
-                        if (bytes > 0) doneBytes += bytes
-                        if (size > 0) totalBytes += size
+                    binding.downloadCard.visibility = View.VISIBLE
+                    val firstName = activeDownloads.values.first()
+                    val extra = if (activeDownloads.size > 1) " 等 ${activeDownloads.size} 个任务" else ""
+                    if (totalBytes > 0L) {
+                        val percent = ((doneBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                        binding.downloadProgress.isIndeterminate = false
+                        binding.downloadProgress.progress = percent
+                        binding.downloadText.text = "正在下载：$firstName$extra · $percent%"
+                    } else {
+                        binding.downloadProgress.isIndeterminate = true
+                        binding.downloadText.text = "正在下载：$firstName$extra"
+                    }
+                    if (isActivityStarted) {
+                        mainHandler.postDelayed(this@Runnable, 500L)
                     }
                 }
             }
-            if (activeDownloads.isEmpty()) {
-                binding.downloadCard.visibility = View.GONE
-                return
-            }
-            binding.downloadCard.visibility = View.VISIBLE
-            val firstName = activeDownloads.values.first()
-            val extra = if (activeDownloads.size > 1) " 等 ${activeDownloads.size} 个任务" else ""
-            if (totalBytes > 0L) {
-                val percent = ((doneBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                binding.downloadProgress.isIndeterminate = false
-                binding.downloadProgress.progress = percent
-                binding.downloadText.text = "正在下载：$firstName$extra · $percent%"
-            } else {
-                binding.downloadProgress.isIndeterminate = true
-                binding.downloadText.text = "正在下载：$firstName$extra"
-            }
-            mainHandler.postDelayed(this, 500L)
         }
     }
 
@@ -253,13 +295,53 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
         if (url != null) loadServer(url)
     }
 
+    override fun onStart() {
+        super.onStart()
+        isActivityStarted = true
+        if (::binding.isInitialized && activeDownloads.isNotEmpty()) {
+            mainHandler.removeCallbacks(downloadPoller)
+            mainHandler.post(downloadPoller)
+        }
+    }
+
+    override fun onStop() {
+        isActivityStarted = false
+        mainHandler.removeCallbacks(downloadPoller)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         if (!::binding.isInitialized) return
         val saved = ServerConfig.get(this)
         if (saved != null && saved != currentUrl) {
-            // 从 SetupActivity 切回服务器后自动加载新地址
+            // 切换服务器地址时清理旧站 Cookie / Storage / Cache，避免残留 pc_reader_sess 串号
+            clearSessionDataForServerSwitch()
             loadServer(saved)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!::binding.isInitialized) return
+        applySystemBars(isNightMode(), null)
+        ViewCompat.requestApplyInsets(binding.root)
+    }
+
+    private fun clearSessionDataForServerSwitch() {
+        try {
+            val cm = CookieManager.getInstance()
+            cm.removeAllCookies(null)
+            cm.flush()
+        } catch (_: Exception) {
+            /* ignore */
+        }
+        try {
+            WebStorage.getInstance().deleteAllData()
+            binding.webView.clearCache(true)
+            binding.webView.clearHistory()
+        } catch (_: Exception) {
+            /* ignore */
         }
     }
 
@@ -274,8 +356,13 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
 
     override fun onDestroy() {
         mainHandler.removeCallbacksAndMessages(null)
+        hideCustomView()
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
+        for ((token, _) in activeBlobDownloads) {
+            cancelBlobDownload(token, "activity_destroyed")
+        }
+        ioExecutor.shutdownNow()
         try {
             CookieManager.getInstance().flush()
         } catch (_: Exception) {
@@ -332,18 +419,36 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
 
     private fun applyInsets() {
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
-            if (edgeToEdgeEnabled) {
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            if (isImmersiveMode) {
+                // 沉浸式阅读与全屏态铺满刘海/挖孔区域，仅避让软键盘
+                view.setPadding(0, 0, 0, ime.bottom)
+            } else {
+                // 非沉浸态由原生根容器统一消费安全区，返回 CONSUMED 避免与 Web env(safe-area-inset-*) 双重留白
                 val bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
                 )
-                val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
                 view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
-            } else {
-                view.setPadding(0, 0, 0, 0)
             }
-            insets
+            WindowInsetsCompat.CONSUMED
         }
         ViewCompat.requestApplyInsets(binding.root)
+    }
+
+    private fun isSameOrigin(target: Uri, baseUrl: String?): Boolean {
+        if (baseUrl.isNullOrBlank()) return false
+        return try {
+            val base = Uri.parse(baseUrl)
+            val s1 = target.scheme?.lowercase() ?: return false
+            val s2 = base.scheme?.lowercase() ?: return false
+            val h1 = target.host?.lowercase() ?: return false
+            val h2 = base.host?.lowercase() ?: return false
+            val p1 = if (target.port != -1) target.port else if (s1 == "https") 443 else 80
+            val p2 = if (base.port != -1) base.port else if (s2 == "https") 443 else 80
+            s1 == s2 && h1 == h2 && p1 == p2
+        } catch (_: Exception) {
+            false
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -366,6 +471,7 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
+            setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 safeBrowsingEnabled = true
@@ -385,12 +491,16 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase()
-                return if (scheme == "http" || scheme == "https") {
-                    false
-                } else {
+                if (scheme != "http" && scheme != "https") {
                     // 仅允许 http/https 在容器内导航，其余协议（file/content/intent 等）一律阻止
-                    true
+                    return true
                 }
+                if (request.isForMainFrame && !isSameOrigin(uri, currentUrl)) {
+                    // 跨源外链转交系统浏览器，避免在注入了 window.javaObj 的宿主 WebView 加载第三方网页
+                    openExternal(uri.toString())
+                    return true
+                }
+                return false
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -461,6 +571,30 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
                 }
             }
 
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null) return
+                if (customView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                customView = view
+                customViewCallback = callback
+                binding.fullscreenContainer.removeAllViews()
+                binding.fullscreenContainer.addView(
+                    view,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+                binding.fullscreenContainer.visibility = View.VISIBLE
+                setImmersive(true)
+            }
+
+            override fun onHideCustomView() {
+                hideCustomView()
+            }
+
             override fun onCreateWindow(
                 view: WebView?,
                 isDialog: Boolean,
@@ -470,6 +604,18 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
                 // target=_blank：用临时 WebView 捕获 URL，交系统浏览器打开（仅 http/https）
                 val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
                 val temp = WebView(this@MainActivity)
+                var destroyed = false
+                val destroyTemp = {
+                    if (!destroyed) {
+                        destroyed = true
+                        try {
+                            temp.stopLoading()
+                            temp.destroy()
+                        } catch (_: Exception) {
+                            /* ignore */
+                        }
+                    }
+                }
                 temp.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(v: WebView?, request: WebResourceRequest?): Boolean {
                         val uri = request?.url ?: return true
@@ -477,16 +623,20 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
                         if (scheme == "http" || scheme == "https") {
                             openExternal(uri.toString())
                         }
-                        mainHandler.post {
-                            try {
-                                temp.destroy()
-                            } catch (_: Exception) {
-                                /* ignore */
-                            }
-                        }
+                        mainHandler.post(destroyTemp)
                         return true
                     }
+
+                    override fun onPageStarted(v: WebView?, url: String?, favicon: Bitmap?) {
+                        val uri = url?.let { Uri.parse(it) }
+                        val scheme = uri?.scheme?.lowercase()
+                        if (scheme == "http" || scheme == "https") {
+                            openExternal(uri.toString())
+                        }
+                        mainHandler.post(destroyTemp)
+                    }
                 }
+                mainHandler.postDelayed(destroyTemp, 5000L)
                 transport.webView = temp
                 resultMsg.sendToTarget()
                 return true
@@ -524,6 +674,10 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
             if (url.startsWith("http://") || url.startsWith("https://")) {
                 val guessed = URLUtil.guessFileName(url, contentDisposition, mimeType)
                 enqueueDownload(url, guessed, userAgent, mimeType)
+            } else if (url.startsWith("blob:") || url.startsWith("data:")) {
+                val guessed = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                    .ifBlank { "pastel_comic_download" }
+                triggerBlobDownloadFromWeb(url, guessed, mimeType ?: "application/octet-stream")
             }
         })
     }
@@ -553,16 +707,47 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
         }
     }
 
+    private fun hideCustomView() {
+        val view = customView ?: return
+        customView = null
+        val cb = customViewCallback
+        customViewCallback = null
+        if (::binding.isInitialized) {
+            binding.fullscreenContainer.removeView(view)
+            binding.fullscreenContainer.visibility = View.GONE
+        }
+        try {
+            cb?.onCustomViewHidden()
+        } catch (_: Exception) {
+            /* ignore */
+        }
+        setImmersive(false)
+    }
+
     private fun setupBack() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (customView != null) {
+                    hideCustomView()
+                    return
+                }
                 if (backPending) return
                 if (hasError) {
                     handleNativeBack()
                     return
                 }
                 backPending = true
+                val token = ++backToken
+                val timeoutRunnable = Runnable {
+                    if (backPending && backToken == token) {
+                        backPending = false
+                        if (!isFinishing && !isDestroyed) handleNativeBack()
+                    }
+                }
+                mainHandler.postDelayed(timeoutRunnable, 600L)
                 binding.webView.evaluateJavascript(BACK_JS) { raw ->
+                    mainHandler.removeCallbacks(timeoutRunnable)
+                    if (backToken != token) return@evaluateJavascript
                     backPending = false
                     if (isFinishing || isDestroyed) return@evaluateJavascript
                     if (raw != null && raw.trim() == "true") return@evaluateJavascript
@@ -696,7 +881,164 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
 
     // ---------- 下载 ----------
 
+    private fun sanitizeFilename(raw: String, fallback: String = "pastel_comic_download"): String {
+        var safe = raw
+            .replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1f]"), "_")
+            .replace(Regex("\\.{2,}"), "_")
+            .trim { it <= ' ' || it == '.' }
+            .take(120)
+        if (safe.isBlank()) return fallback
+        if (Regex("^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\\.|$)", RegexOption.IGNORE_CASE).containsMatchIn(safe)) {
+            safe = "_$safe"
+        }
+        return safe
+    }
+
+    private fun triggerBlobDownloadFromWeb(url: String, filename: String, mimeType: String) {
+        if (!::binding.isInitialized) return
+        val token = UUID.randomUUID().toString().replace("-", "").take(24)
+        val safeName = sanitizeFilename(filename)
+        val safeMime = mimeType.ifBlank { "application/octet-stream" }
+        val js = """
+            (async () => {
+              const token = ${JSONObject.quote(token)};
+              const name = ${JSONObject.quote(safeName)};
+              const fallbackMime = ${JSONObject.quote(safeMime)};
+              try {
+                const res = await fetch(${JSONObject.quote(url)});
+                const blob = await res.blob();
+                const mime = blob.type || fallbackMime;
+                window.javaObj.startBlobDownload(token, name, mime);
+                const chunkSize = 262144;
+                let offset = 0;
+                while (offset < blob.size) {
+                  const slice = blob.slice(offset, offset + chunkSize);
+                  const buf = await slice.arrayBuffer();
+                  const bytes = new Uint8Array(buf);
+                  let binary = '';
+                  const step = 0x8000;
+                  for (let i = 0; i < bytes.length; i += step) {
+                    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+                  }
+                  window.javaObj.appendBlobChunk(token, btoa(binary));
+                  offset += chunkSize;
+                }
+                window.javaObj.finishBlobDownload(token);
+              } catch (err) {
+                try { window.javaObj.cancelBlobDownload(token, String(err && err.message || err || 'failed')); } catch (_) {}
+              }
+            })();
+        """.trimIndent()
+        binding.webView.evaluateJavascript(js, null)
+    }
+
+    override fun startBlobDownload(token: String, filename: String, mimeType: String) {
+        ioExecutor.execute {
+            val safeName = sanitizeFilename(filename)
+            val safeMime = mimeType.ifBlank { "application/octet-stream" }
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                        put(MediaStore.Downloads.MIME_TYPE, safeMime)
+                        put(MediaStore.Downloads.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("无法创建下载文件")
+                    val os = contentResolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("无法打开输出流")
+                    activeBlobDownloads[token] = BlobDownloadSession(safeName, safeMime, uri, null, os)
+                } else {
+                    val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                    if (!dir.exists()) dir.mkdirs()
+                    val file = File(dir, safeName)
+                    val os = FileOutputStream(file)
+                    activeBlobDownloads[token] = BlobDownloadSession(safeName, safeMime, null, file, os)
+                }
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "开始保存：$safeName", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "保存失败：${e.message ?: "写入受限"}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    override fun appendBlobChunk(token: String, base64Chunk: String) {
+        ioExecutor.execute {
+            val session = activeBlobDownloads[token] ?: return@execute
+            try {
+                val bytes = Base64.decode(base64Chunk, Base64.DEFAULT)
+                session.stream.write(bytes)
+            } catch (e: Exception) {
+                cancelBlobDownload(token, e.message ?: "write_failed")
+            }
+        }
+    }
+
+    override fun finishBlobDownload(token: String) {
+        ioExecutor.execute {
+            val session = activeBlobDownloads.remove(token) ?: return@execute
+            try {
+                session.stream.flush()
+                session.stream.close()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && session.uri != null) {
+                    val done = ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }
+                    contentResolver.update(session.uri, done, null, null)
+                }
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "已保存到下载目录：${session.filename}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "保存失败：${e.message ?: "写入异常"}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    override fun cancelBlobDownload(token: String, reason: String) {
+        ioExecutor.execute {
+            val session = activeBlobDownloads.remove(token) ?: return@execute
+            try {
+                session.stream.close()
+            } catch (_: Exception) {
+                /* ignore */
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && session.uri != null) {
+                    contentResolver.delete(session.uri, null, null)
+                } else {
+                    session.file?.delete()
+                }
+            } catch (_: Exception) {
+                /* ignore */
+            }
+            if (reason != "activity_destroyed") {
+                mainHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        Toast.makeText(this, "下载失败：${session.filename}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
     private fun enqueueDownload(url: String, filename: String, userAgent: String?, mimeType: String?) {
+        if (url.startsWith("blob:") || url.startsWith("data:")) {
+            triggerBlobDownloadFromWeb(url, filename.ifBlank { "pastel_comic_download" }, mimeType ?: "application/octet-stream")
+            return
+        }
         if (!url.startsWith("http://") && !url.startsWith("https://")) return
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
@@ -726,11 +1068,7 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
             ""
         }
         val baseName = filename.ifBlank { parsedName.ifBlank { "pastel_comic_download" } }
-        val safeName = baseName
-            .replace(Regex("[\\\\/:*?\"<>|\\x00-\\x1f]"), "_")
-            .trim()
-            .take(120)
-            .ifBlank { "pastel_comic_download" }
+        val safeName = sanitizeFilename(baseName)
         val request = DownloadManager.Request(Uri.parse(url)).apply {
             setTitle(safeName)
             setDescription("宇宙漫画 正在下载")
@@ -768,13 +1106,16 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
 
     override fun setImmersive(enabled: Boolean) {
         runOnUiThread {
+            isImmersiveMode = enabled
             val controller = WindowCompat.getInsetsController(window, window.decorView)
             if (enabled) {
                 controller.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 controller.hide(WindowInsetsCompat.Type.systemBars())
+                binding.menuButton.visibility = View.GONE
             } else {
                 controller.show(WindowInsetsCompat.Type.systemBars())
+                binding.menuButton.visibility = View.VISIBLE
             }
             ViewCompat.requestApplyInsets(binding.root)
         }
@@ -783,7 +1124,9 @@ class MainActivity : AppCompatActivity(), SmangaBridge.Host {
     override fun setEdgeToEdge(enabled: Boolean) {
         runOnUiThread {
             edgeToEdgeEnabled = enabled
-            WindowCompat.setDecorFitsSystemWindows(window, !enabled)
+            if (Build.VERSION.SDK_INT < 35) {
+                WindowCompat.setDecorFitsSystemWindows(window, !enabled)
+            }
             window.statusBarColor = Color.TRANSPARENT
             window.navigationBarColor = Color.TRANSPARENT
             ViewCompat.requestApplyInsets(binding.root)
